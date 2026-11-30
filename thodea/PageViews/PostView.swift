@@ -8,8 +8,10 @@
 import SwiftUI
 import Combine
 import AVKit
+import PhotosUI
 
 struct PostView: View {
+    @Environment(\.colorScheme) var colorScheme
     @Binding var selectedNavItem: String
     @State private var message: String = ""
     @State private var postIsUploading: Bool = false
@@ -20,116 +22,242 @@ struct PostView: View {
     @State private var dropDownUsers: [User] = [] // Replace `User` with your model
     @State private var selectedOption: Int? = nil
     @State private var isLengthExceeded: Bool = false
-
+    @State private var selectedItem: PhotosPickerItem? = nil // <-- ADD THIS
+    @State private var videoAspectRatio: CGFloat = 16 / 9
+    @State private var player: AVPlayer? = nil
+    
     var body: some View {
-        VStack(spacing: 4) {
-            // Uploading overlay
-            
-            VStack() {
+        
+        // 📍 1. Fixed Top Bar (Always visible)
+        
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 4) {
+                // Uploading overlay
+                //.border(Color.green, width: 2)
                 Button(action: {
                     selectedNavItem = "feed"
                 }) {
                     BarIcon()
                         .font(.headline)
-                        .frame(maxWidth: .infinity, alignment: .trailing) // Align to the trailing edge
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                 }
-            }
-            .frame(maxWidth: .infinity, maxHeight: 30)
-            //.border(Color.green, width: 2)
+                .frame(maxWidth: .infinity, maxHeight: 30)
+                .padding(.horizontal)
+                .padding(.top, 4)
                 
-            
-            MultilineTextField("Thought", text: $message)
-            
-
-            VStack {
-                HStack {
-                    AssetSVGView()
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    //Text("img").font(.title3).frame(maxWidth: .infinity, alignment: .leading)
-                        
-                    if message.count >= 750 {
-                        Text("750 char limit")
-                            .frame(maxWidth: .infinity, alignment: .center)
-                            .foregroundColor(Color(red: 239 / 255, green: 68 / 255, blue: 68 / 255))
-                    }
-                    
-                    if !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        
-                        ResetText()
-                            .onTapGesture {
-                                message = "" // Remove the message when tapped
-                            }
-                    } else {
-                        Text("").frame(maxWidth: .infinity)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: 25, alignment: .trailing)
-                .padding(.top, 2)
-                .padding(.bottom, 2)
-                //.border(Color.green, width: 2)
-            }
-            .padding(.top, 5)
-            .frame(maxWidth: .infinity, maxHeight: 30)
-        
-            //SuperTextField(placeholder: Text("Thought"), text: $message, isLengthExceeded: $isLengthExceeded)
-            //.border(Color.gray, width: 1) // Optional border for visibility
-            
-            if !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                MultilineTextField("Thought", text: $message)
+                
                 VStack {
-                    Button(action: handlePost) {
-                        Text("POST")
-                            .font(.system(size: 20, weight: .bold, design: .rounded))
-                            .foregroundColor(.white)
-                            .padding(.top, 5)
-                            .padding(.bottom, 5)
-                            .frame(maxWidth: .infinity)
-                            .background(Color.blue)
-                            .cornerRadius(8)
-                            .shadow(color: Color.black.opacity(1), radius: 4, x: 0, y: 1)
+                    HStack {
+                        PhotosPicker(selection: $selectedItem, matching: .any(of: [.images, .videos])) {
+                            AssetSVGView()
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .onChange(of: selectedItem) { _, newItem in
+                            Task {
+                                await handleMediaSelection(newItem)
+                            }
+                        }
+                        //Text("img").font(.title3).frame(maxWidth: .infinity, alignment: .leading)
+                        
+                        if message.count >= 750 {
+                            Text("750 char limit")
+                                .frame(maxWidth: .infinity, alignment: .center)
+                                .foregroundColor(Color(red: 239 / 255, green: 68 / 255, blue: 68 / 255))
+                        }
+                        
+                        if !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            
+                            ResetText()
+                                .onTapGesture {
+                                    message = "" // Remove the message when tapped
+                                }
+                        } else {
+                            Text("").frame(maxWidth: .infinity)
+                        }
                     }
-                }.padding(.top, 10)
-            }
-            
-            if postIsUploading {
-                ZStack {
+                    .frame(maxWidth: .infinity, maxHeight: 25, alignment: .trailing)
+                    .padding(.top, 2)
+                    .padding(.bottom, 2)
+                    //.border(Color.green, width: 2)
+                }
+                .padding(.top, 5)
+                .frame(maxWidth: .infinity, maxHeight: 30)
+                
+                //SuperTextField(placeholder: Text("Thought"), text: $message, isLengthExceeded: $isLengthExceeded)
+                //.border(Color.gray, width: 1) // Optional border for visibility
+                
+                
+                if !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || image != nil || videoURL != nil {
                     VStack {
-                        Text("Posting")
-                            .font(.headline)
-                            .padding()
-                            .background(Color.blue.opacity(0.2))
-                            .cornerRadius(8)
-                        ProgressView()
-                            .scaleEffect(1.5)
+                        Button(action: handlePost) {
+                            Text("POST")
+                                .font(.system(size: 20, weight: .bold, design: .rounded))
+                                .foregroundColor(.white)
+                                .padding(.top, 5)
+                                .padding(.bottom, 5)
+                                .frame(maxWidth: .infinity)
+                            // 👇 1. Gradient (dark:from-blue-500 dark:to-blue-800)
+                                .background(
+                                    LinearGradient(
+                                        colors: colorScheme == .dark
+                                        ? [Color(red: 59/255, green: 130/255, blue: 246/255), Color(red: 30/255, green: 64/255, blue: 175/255)]
+                                        : [Color(red: 59/255, green: 130/255, blue: 246/255), Color.blue],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
+                                )
+                                .cornerRadius(8)
+                            // 👇 2. Dynamic Shadow (dark:shadow-black shadow-slate-300)
+                                .shadow(
+                                    color: colorScheme == .dark
+                                    ? Color.black.opacity(0.8)
+                                    : Color(red: 203/255, green: 213/255, blue: 225/255),
+                                    radius: 4,
+                                    x: 0,
+                                    y: 2
+                                )
+                        }
+                    }.padding(.top, 10)
+                }
+                
+                if postIsUploading {
+                    ZStack {
+                        VStack {
+                            Text("Posting")
+                                .font(.headline)
+                                .padding()
+                                .background(Color.blue.opacity(0.2))
+                                .cornerRadius(8)
+                            ProgressView()
+                                .scaleEffect(1.5)
+                        }
                     }
                 }
-            }
                 
-            
-            // Preview Section
-            if let image = image {
-                Image(uiImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(maxHeight: 400)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                
+                // Preview Section
+                
+                if image != nil || videoURL != nil {
+                    ZStack(alignment: .topTrailing) {
+                        // Image Case
+                        if let image = image {
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(maxWidth: .infinity)
+                                .cornerRadius(10)
+                        }
+                        // Video Case
+                        if let player = player {
+                            VideoPlayer(player: player)
+                                .aspectRatio(videoAspectRatio, contentMode: .fit)
+                                .frame(maxWidth: .infinity)
+                                .cornerRadius(10)
+                                .disabled(true)
+                        }
+                        
+                        // The "X" Remove Button
+                        Button(action: {
+                            image = nil
+                            videoURL = nil
+                            selectedItem = nil
+                            self.player = nil
+                            videoAspectRatio = 16 / 9
+                        }) {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.white, .gray)
+                                .background(Circle().fill(Color.black))
+                                .font(.system(size: 24))
+                        }
+                        .padding(8) // Keeps the X cleanly positioned inside the top-right corner
+                    }
+                    .padding(.vertical, 8)
+                }
+                
+                // Post Button
+                Spacer()
             }
-
-            if let videoURL = videoURL {
-                VideoPlayer(player: AVPlayer(url: videoURL))
-                    .frame(maxHeight: 400)
-                    .cornerRadius(8)
-            }
-
-            // Post Button
-          
-        }
-        .padding()
+            .padding()
+            .frame(maxHeight: .infinity, alignment: .top)
+        }.scrollDismissesKeyboard(.interactively)
     }
+
 
     func handlePost() {
         // Post logic here
     }
+    
+    private func handleMediaSelection(_ item: PhotosPickerItem?) async {
+        guard let item = item else { return }
+        
+        // 1. Check for Video
+        if item.supportedContentTypes.contains(.movie) || item.supportedContentTypes.contains(.video) || item.supportedContentTypes.contains(.quickTimeMovie) {
+            
+            do {
+                // Note: Make sure VideoPickerTransferable is accessible.
+                // You can extract it out of UserChatView into a shared swift file.
+                if let movie = try await item.loadTransferable(type: VideoPickerTransferable.self) {
+                    await checkAndTrimVideo(url: movie.url)
+                }
+            } catch {
+                print("Failed to load video: \(error.localizedDescription)")
+            }
+            
+        // 2. Check for Image
+        } else if let data = try? await item.loadTransferable(type: Data.self),
+                  let uiImage = UIImage(data: data) {
+            await MainActor.run {
+                self.image = uiImage
+                self.videoURL = nil
+            }
+        }
+    }
+        
+
+    private func checkAndTrimVideo(url: URL) async {
+        let asset = AVURLAsset(url: url)
+        do {
+            let duration = try await asset.load(.duration)
+            let seconds = CMTimeGetSeconds(duration)
+            
+            if seconds > 60 { // Same 60 sec limit as UserChatView
+                await MainActor.run {
+                    // Implement an alert state here if you wish (e.g. showVideoLengthAlert = true)
+                    image = nil
+                    videoURL = nil
+                    selectedItem = nil
+                }
+                return
+            }
+            
+            var calculatedRatio: CGFloat = 16 / 9
+            if let track = try? await asset.loadTracks(withMediaType: .video).first {
+                let size = (try? await track.load(.naturalSize)) ?? CGSize(width: 16, height: 9)
+                let transform = (try? await track.load(.preferredTransform)) ?? .identity
+                let isPortrait = transform.a == 0 && abs(transform.b) == 1.0
+                let width = isPortrait ? size.height : size.width
+                let height = isPortrait ? size.width : size.height
+                if height > 0 {
+                    calculatedRatio = width / height
+                }
+            }
+
+            // Update both simultaneously in ONE render pass:
+            await MainActor.run {
+                self.videoAspectRatio = calculatedRatio
+                self.videoURL = url
+                self.image = nil
+                self.player = AVPlayer(url: url)
+            }
+            
+        } catch {
+            print("Failed to load video duration: \(error)")
+        }
+    }
+    
 }
+    
 
 
 struct PostView_Previews: PreviewProvider {
@@ -224,4 +352,5 @@ struct AssetSVGView: View {
         .cornerRadius(2)
         //.clipShape(RoundedRectangle(cornerRadius: 8))
     }
+    
 }

@@ -22,7 +22,7 @@ struct ContentView: View {
                             if authViewModel.isLoadingUser {
                                 Loader()
                             } else {
-                                ZStack {
+                                ZStack(alignment: .top) {
                                     FeedView()
                                         .opacity(selectedNavItem == "feed" || selectedNavItem == "login" ? 1 : 0)
                                         .allowsHitTesting(selectedNavItem == "feed" || selectedNavItem == "login")

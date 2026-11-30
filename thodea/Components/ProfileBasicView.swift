@@ -21,7 +21,6 @@ struct ProfileBasicView: View {
     @State private var userName: String = "John Doe" // Sample username
     @State private var userImage: String = "profile_picture"
     @State private var selectedTab: String = "thoughts"
-    @State private var bioInfo: Bool = true
     @EnvironmentObject var viewModel: AuthViewModel
     @Environment(\.presentationMode) var presentationMode
     @State private var webViewData: WebViewData?
@@ -117,6 +116,11 @@ struct ProfileBasicView: View {
         }
     }
     
+    private var hasBio: Bool {
+        guard let bio = displayBio else { return false }
+        return !bio.isEmpty
+    }
+    
     var displayBio: String? {
         isCurrentUser ? viewModel.currentUser?.bio : fetchedUser?.bio
     }
@@ -136,8 +140,8 @@ struct ProfileBasicView: View {
         return fetchedUser?.following
     }
     
-    var displayThoughts: Int {
-        isCurrentUser ? (viewModel.currentUser?.thoughts ?? 0) : (fetchedUser?.thoughts ?? 0)
+    var displayThoughts: Int? {
+        isCurrentUser ? viewModel.currentUser?.thoughts : fetchedUser?.thoughts
     }
     
     var displayImageData: Data? {
@@ -419,15 +423,11 @@ struct ProfileBasicView: View {
                                 }
                             } header: {
                                 // --- STICKY TABS HEADER ---
-                                VStack {
-                                    HStack {
-                                        TabButton(title: "thoughts", selectedTab: $selectedTab, bioInfo: bioInfo, count: displayThoughts)
-                                        TabButton(title: "loved", selectedTab: $selectedTab, bioInfo: bioInfo, count: 0)
-                                        TabButton(title: "mentions", selectedTab: $selectedTab, bioInfo: bioInfo, count: 0)
-                                    }
-                                    .padding(.top, bioInfo ? 9 : 12)  // Adjust the margin based on `bioInfo`
-                                    .frame(maxHeight: 50)
-                                }
+                                ProfileStickyTabsHeader(
+                                    selectedTab: $selectedTab,
+                                    hasBio: hasBio,
+                                    thoughtsCount: displayThoughts
+                                )
                                 .id("StickyTabsHeader")
                                 .padding(.horizontal, 16)
                                 .padding(.bottom, 4)
@@ -1125,3 +1125,219 @@ private struct ScrollMetrics: Equatable {
 
 
 private final class ScrollState { var offsetY: CGFloat = 0 }
+
+
+// MARK: - Sticky Profile Tabs (Next.js Parity)
+
+private enum ProfileIconTab: String, CaseIterable, Identifiable {
+    case photos
+    case videos
+    case loved
+    case mentioned
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .photos: return "Photos"
+        case .videos: return "Videos"
+        case .loved: return "Loved"
+        case .mentioned: return "Mentions"
+        }
+    }
+}
+
+private struct ProfileStickyTabsHeader: View {
+    @Binding var selectedTab: String
+    let hasBio: Bool
+    let thoughtsCount: Int?
+
+    private let activeBorderColor = Color(red: 7/255, green: 89/255, blue: 133/255)   // dark:border-b-sky-800
+    private let activeIconColor = Color(red: 14/255, green: 165/255, blue: 233/255)   // text-sky-500
+    private let inactiveIconColor = Color(red: 156/255, green: 163/255, blue: 175/255) // text-gray-400
+
+    var body: some View {
+        ProfileTabBarLayout(weights: [2, 1, 1, 1, 1]) {
+            // 1. "thoughts" tab (flex-[2_1_0%])
+            let isThoughtsSelected = selectedTab == "thoughts"
+            Button {
+                selectedTab = "thoughts"
+            } label: {
+                HStack(spacing: 8) { // ml-2
+                    Text("thoughts")
+                    if let count = thoughtsCount {
+                        Text(formatNumber(count))
+                    }
+                }
+                .font(.system(size: 16, weight: isThoughtsSelected ? .medium : .regular))
+                .foregroundStyle(.white.opacity(0.95))
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .fill(isThoughtsSelected ? activeBorderColor : .clear)
+                        .frame(height: 2)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(isThoughtsSelected ? .isSelected : [])
+
+            // 2–5. Icon tabs (flex-1 each)
+            ForEach(ProfileIconTab.allCases) { tab in
+                let isSelected = selectedTab == tab.rawValue
+                Button {
+                    selectedTab = tab.rawValue
+                } label: {
+                    tabIcon(for: tab)
+                        .foregroundStyle(isSelected ? activeIconColor : inactiveIconColor)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                        .overlay(alignment: .bottom) {
+                            Rectangle()
+                                .fill(isSelected ? activeBorderColor : .clear)
+                                .frame(height: 2)
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tab.label)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .frame(height: 44)                // fits within max-h-[50px], crisp 44pt tap target
+        .padding(.top, hasBio ? 8 : 16)   // mt-2 : mt-4
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder
+    private func tabIcon(for tab: ProfileIconTab) -> some View {
+        let stroke = StrokeStyle(lineWidth: 1.8 * (22.0 / 24.0), lineCap: .round, lineJoin: .round)
+        Group {
+            switch tab {
+            case .photos:
+                PhotoIconShape().stroke(style: stroke)
+            case .videos:
+                VideoIconShape().stroke(style: stroke)
+            case .loved:
+                HeartIconShape().stroke(style: stroke)
+            case .mentioned:
+                AtIconShape().stroke(style: stroke)
+            }
+        }
+        .frame(width: 22, height: 22)
+    }
+}
+
+private struct ProfileTabBarLayout: Layout {
+    let weights: [CGFloat]
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let totalWeight = subviews.indices.reduce(CGFloat(0)) {
+            $0 + ($1 < weights.count ? weights[$1] : 1)
+        }
+        let width = proposal.width ?? subviews.reduce(0) { $0 + $1.sizeThatFits(.unspecified).width }
+        let height = subviews.indices.reduce(CGFloat(0)) { maxH, idx in
+            let w = idx < weights.count ? weights[idx] : 1
+            let childW = totalWeight > 0 ? width * (w / totalWeight) : 0
+            let childSize = subviews[idx].sizeThatFits(ProposedViewSize(width: childW, height: proposal.height))
+            return max(maxH, childSize.height)
+        }
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard !subviews.isEmpty else { return }
+        let totalWeight = subviews.indices.reduce(CGFloat(0)) {
+            $0 + ($1 < weights.count ? weights[$1] : 1)
+        }
+        var x = bounds.minX
+        for idx in subviews.indices {
+            let w = idx < weights.count ? weights[idx] : 1
+            let childW = totalWeight > 0 ? bounds.width * (w / totalWeight) : 0
+            subviews[idx].place(
+                at: CGPoint(x: x, y: bounds.minY),
+                anchor: .topLeading,
+                proposal: ProposedViewSize(width: childW, height: bounds.height)
+            )
+            x += childW
+        }
+    }
+}
+
+// MARK: - Feather SVG Icon Shapes (viewBox 0 0 24 24)
+
+private struct PhotoIconShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.addRoundedRect(in: CGRect(x: 3, y: 3, width: 18, height: 18), cornerSize: CGSize(width: 2, height: 2))
+        p.addEllipse(in: CGRect(x: 7, y: 7, width: 3, height: 3))
+        p.move(to: CGPoint(x: 21, y: 15))
+        p.addLine(to: CGPoint(x: 16, y: 10))
+        p.addLine(to: CGPoint(x: 5, y: 21))
+        return p.applying(CGAffineTransform(scaleX: rect.width / 24, y: rect.height / 24))
+    }
+}
+
+private struct VideoIconShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: 23, y: 7))
+        p.addLine(to: CGPoint(x: 16, y: 12))
+        p.addLine(to: CGPoint(x: 23, y: 17))
+        p.closeSubpath()
+        p.addRoundedRect(in: CGRect(x: 1, y: 5, width: 15, height: 14), cornerSize: CGSize(width: 2, height: 2))
+        return p.applying(CGAffineTransform(scaleX: rect.width / 24, y: rect.height / 24))
+    }
+}
+
+private struct HeartIconShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: 12, y: 21.23))
+        p.addLine(to: CGPoint(x: 20.84, y: 12.39))
+        p.addArc(
+            center: CGPoint(x: 16.95, y: 8.5),
+            radius: 5.5,
+            startAngle: .degrees(45),
+            endAngle: .degrees(-135),
+            clockwise: true
+        )
+        p.addLine(to: CGPoint(x: 12, y: 5.67))
+        p.addLine(to: CGPoint(x: 10.94, y: 4.61))
+        p.addArc(
+            center: CGPoint(x: 7.05, y: 8.5),
+            radius: 5.5,
+            startAngle: .degrees(-45),
+            endAngle: .degrees(-225),
+            clockwise: true
+        )
+        p.closeSubpath()
+        return p.applying(CGAffineTransform(scaleX: rect.width / 24, y: rect.height / 24))
+    }
+}
+
+private struct AtIconShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.addEllipse(in: CGRect(x: 8, y: 8, width: 8, height: 8))
+        p.move(to: CGPoint(x: 16, y: 8))
+        p.addLine(to: CGPoint(x: 16, y: 13))
+        p.addArc(
+            center: CGPoint(x: 19, y: 13),
+            radius: 3,
+            startAngle: .degrees(180),
+            endAngle: .degrees(0),
+            clockwise: true
+        )
+        p.addLine(to: CGPoint(x: 22, y: 12))
+        p.addArc(
+            center: CGPoint(x: 12, y: 12),
+            radius: 10,
+            startAngle: .degrees(0),
+            endAngle: .degrees(-307.44),
+            clockwise: true
+        )
+        return p.applying(CGAffineTransform(scaleX: rect.width / 24, y: rect.height / 24))
+    }
+}

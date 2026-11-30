@@ -448,6 +448,8 @@ struct UserChatView: View {
         @Environment(\.dismiss) private var dismiss
         
         @State private var player: AVPlayer
+        @State private var isMuted: Bool = false
+        @State private var isPaused: Bool = false
         
         init(url: URL) {
             self.url = url
@@ -455,29 +457,86 @@ struct UserChatView: View {
         }
         
         var body: some View {
-            ZStack(alignment: .topLeading) {
+            ZStack {
                 Color.black.ignoresSafeArea()
                 
-                VideoPlayer(player: player)
+                // 1. Reuses your project's custom controller (hides Apple's native controls)
+                PlayerViewController(player: player, isFullScreen: .constant(true))
                     .ignoresSafeArea()
-                    .onAppear {
-                        player.play()
-                    }
-                    .onDisappear {
-                        player.pause()
-                    }
                 
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "xmark")
+                // 2. Center Pause Indicator (matches MessageVideoView)
+                if isPaused {
+                    Image(systemName: "play.fill")
                         .font(.system(size: 18, weight: .bold))
                         .foregroundColor(.white)
-                        .padding(10)
-                        .background(Circle().fill(Color.black.opacity(0.6)))
+                        .offset(x: 1.5)
+                        .frame(width: 44, height: 44)
+                        .background(.ultraThinMaterial, in: Circle())
+                        .allowsHitTesting(false)
                 }
+                
+                // 3. Top Navigation Bar: Back ("xmark") on Left, Mute Toggle on Right
+                VStack {
+                    HStack {
+                        controlButton("xmark") {
+                            dismiss()
+                        }
+                        
+                        Spacer()
+                        
+                        controlButton(isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill") {
+                            player.isMuted.toggle()
+                            isMuted = player.isMuted
+                        }
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 16)
                 .padding(.top, 50)
-                .padding(.leading, 20)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                togglePlayback()
+            }
+            .onAppear {
+                // 4. Force audio to play even when device is on silent switch
+                try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+                try? AVAudioSession.sharedInstance().setActive(true)
+                player.play()
+            }
+            .onDisappear {
+                player.pause()
+            }
+            // 5. Auto replay loop when reaching the end
+            .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime)) { note in
+                guard let item = note.object as? AVPlayerItem, item === player.currentItem else { return }
+                player.seek(to: .zero)
+                player.play()
+                isPaused = false
+            }
+        }
+        
+        // Circular glass button matching chat message videos
+        private func controlButton(_ symbol: String, action: @escaping () -> Void) -> some View {
+            Button(action: action) {
+                Image(systemName: symbol)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(width: 32, height: 32)
+                    .background(.ultraThinMaterial, in: Circle())
+            }
+        }
+        
+        private func togglePlayback() {
+            if player.timeControlStatus == .paused {
+                if let item = player.currentItem, item.duration.isNumeric, item.currentTime() >= item.duration {
+                    player.seek(to: .zero)
+                }
+                player.play()
+                isPaused = false
+            } else {
+                player.pause()
+                isPaused = true
             }
         }
     }
@@ -631,34 +690,35 @@ struct UserChatView: View {
             }
         }
     }
+}
 
-    // MARK: - Enhanced Video Transferable
-    struct VideoPickerTransferable: Transferable {
-        let url: URL
-        
-        static var transferRepresentation: some TransferRepresentation {
-            FileRepresentation(contentType: .movie) { movie in
-                SentTransferredFile(movie.url)
-            } importing: { received in
-                // Create a unique filename to prevent overwrites/conflicts in temp
-                let originalName = received.file.lastPathComponent
-                let uniqueName = "\(UUID().uuidString)_\(originalName)"
-                let copy = FileManager.default.temporaryDirectory.appendingPathComponent(uniqueName)
-                
-                print("[DEBUG] Transferable: Importing file from \(received.file)")
-                print("[DEBUG] Transferable: Destination \(copy)")
-                
-                // Clean up previous file if it exists (unlikely with UUID, but good practice)
-                if FileManager.default.fileExists(atPath: copy.path) {
-                    try? FileManager.default.removeItem(at: copy)
-                }
-                
-                // Copy the file from the picker's secure location to our app's temp folder
-                try FileManager.default.copyItem(at: received.file, to: copy)
-                print("[DEBUG] Transferable: Copy success")
-                
-                return .init(url: copy)
+
+// MARK: - Enhanced Video Transferable
+struct VideoPickerTransferable: Transferable {
+    let url: URL
+    
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(contentType: .movie) { movie in
+            SentTransferredFile(movie.url)
+        } importing: { received in
+            // Create a unique filename to prevent overwrites/conflicts in temp
+            let originalName = received.file.lastPathComponent
+            let uniqueName = "\(UUID().uuidString)_\(originalName)"
+            let copy = FileManager.default.temporaryDirectory.appendingPathComponent(uniqueName)
+            
+            print("[DEBUG] Transferable: Importing file from \(received.file)")
+            print("[DEBUG] Transferable: Destination \(copy)")
+            
+            // Clean up previous file if it exists (unlikely with UUID, but good practice)
+            if FileManager.default.fileExists(atPath: copy.path) {
+                try? FileManager.default.removeItem(at: copy)
             }
+            
+            // Copy the file from the picker's secure location to our app's temp folder
+            try FileManager.default.copyItem(at: received.file, to: copy)
+            print("[DEBUG] Transferable: Copy success")
+            
+            return .init(url: copy)
         }
     }
 }
