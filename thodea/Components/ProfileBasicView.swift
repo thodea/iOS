@@ -58,11 +58,9 @@ struct ProfileBasicView: View {
     @State private var isStartingChat: Bool = false
     
     @State private var tabHeaderHeight: CGFloat = 0
-    
     @State private var profileHeaderHeight: CGFloat = 0
+    @State private var scrollPosition = ScrollPosition(point: .zero)
     @State private var scrollState = ScrollState()
-    
-    @State private var pendingTabClamp = false
     
     // 1. Reusable Messages Button Component
     private var messagesButton: some View {
@@ -173,14 +171,9 @@ struct ProfileBasicView: View {
             Color(red: 17/255, green: 24/255, blue: 39/255)
                 .ignoresSafeArea()
             
-            VStack(spacing: 4) {
-                // Uploading overlay
-                
-                
+            VStack(spacing: 0) {
                 if isCurrentUser && !isNavigated {
                     HStack() {
-                        
-                        //if viewModel.currentUser?.username == username {
                         VStack {
                             NavigationLink(destination: SettingsView()) {
                                 SettingsSVG()
@@ -190,7 +183,6 @@ struct ProfileBasicView: View {
                             }
                         }
                         
-                        //.border(.green, width: 2) if username !== viewModel.currentUser.username
                         Text(username)
                             .font(.system(size: 18, weight: .bold))
                             .frame(maxWidth: .infinity, alignment: .center)
@@ -198,281 +190,271 @@ struct ProfileBasicView: View {
                         messagesButton
                     }
                     .frame(maxWidth: .infinity, maxHeight: 30, alignment: .leading)
-                    //.border(.gray, width: 4)
-                    .padding(.bottom, 4)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 16)
+                    .padding(.bottom, 2)
+                    .background(Color(red: 17/255, green: 24/255, blue: 39/255))
+                    .zIndex(1)
                 }
                 
-                ScrollViewReader { proxy in
-                    ScrollView(showsIndicators: true) {
-                        LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
-                            VStack(spacing: 4) {
-                                HStack(spacing: 4) {
-                                    ZStack {
-                                        // Rounded rectangle with border and shadow
-                                        RoundedRectangle(cornerRadius: 12)
-                                            .fill(Color(red: 17/255, green: 24/255, blue: 39/255))
-                                            .frame(width: 100, height: 100)
-                                            .shadow(color: Color.black.opacity(0.6), radius: 4, x: 0, y: 2)
-                                        
-                                        if let urlStr = isCurrentUser ? viewModel.currentUser?.profileUrl : fetchedUser?.profileUrl,
-                                           let url = URL(string: urlStr) {
-                                            KFImage(url)
-                                                .placeholder {
-                                                    ShimmerView()
-                                                        .frame(width: 100, height: 100)
-                                                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                                                        .contentShape(Rectangle())
-                                                }
-                                                .resizable()
-                                                .scaledToFill()
-                                                .frame(width: 100, height: 100)
-                                                .clipped()
-                                                .clipShape(RoundedRectangle(cornerRadius: 12))
-                                        }
-                                        
-                                        // 3. LOGIC TO SHOW SELECTED IMAGE OR DEFAULT ICON
-                                        if let data = displayImageData, let uiImage = UIImage(data: data) {
-                                            // Show the selected photo
-                                            Image(uiImage: uiImage)
-                                                .resizable()
-                                                .scaledToFill() // Ensures photo fills the square
-                                                .frame(width: 100, height: 100)
-                                                .clipShape(RoundedRectangle(cornerRadius: 12)) // Clips the overflowing image
-                                        } else if hasProfileUrl {
-                                            // STATE B: URL exists (Loading) -> Show Transparent
-                                            // This prevents the "person.fill" from flashing while waiting for download
-                                            ShimmerView()
-                                                .frame(width: 100, height: 100)
-                                                .clipShape(RoundedRectangle(cornerRadius: 12))
-                                            
-                                        } else {
-                                            // STATE C: No URL exists at all -> Show Default Person Icon
-                                            Image(systemName: "person.fill")
-                                                .resizable()
-                                                .scaledToFit()
-                                                .padding(10)
-                                                .foregroundColor(.gray)
-                                        }
-                                    }
-                                    .frame(width: 100, height: 100)
-                                    .clipShape(RoundedRectangle(cornerRadius: 12))          // ← add
-                                    .contentShape(RoundedRectangle(cornerRadius: 12))
-                                    .onTapGesture {
-                                        if isCurrentUser {
-                                            if !isNavigated {
-                                                if viewModel.profileImageData == nil {
-                                                    showPhotosPicker = true
-                                                } else {
-                                                    isImageMenuOpen = true
-                                                }
-                                            } else {
-                                                if viewModel.profileImageData != nil {
-                                                    isPreviewOpen = true
-                                                }
+                ScrollView(showsIndicators: false) {
+                    LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+                        VStack(spacing: 4) {
+                            HStack(spacing: 4) {
+                                ZStack {
+                                    // Rounded rectangle with border and shadow
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .fill(Color(red: 17/255, green: 24/255, blue: 39/255))
+                                        .frame(width: 100, height: 100)
+                                        .shadow(color: Color.black.opacity(0.6), radius: 4, x: 0, y: 2)
+                                    
+                                    if let urlStr = isCurrentUser ? viewModel.currentUser?.profileUrl : fetchedUser?.profileUrl,
+                                       let url = URL(string: urlStr) {
+                                        KFImage(url)
+                                            .placeholder {
+                                                ShimmerView()
+                                                    .frame(width: 100, height: 100)
+                                                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                                                    .contentShape(Rectangle())
                                             }
-                                            
+                                            .resizable()
+                                            .scaledToFill()
+                                            .frame(width: 100, height: 100)
+                                            .clipped()
+                                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                                    }
+                                    
+                                    // 3. LOGIC TO SHOW SELECTED IMAGE OR DEFAULT ICON
+                                    if let data = displayImageData, let uiImage = UIImage(data: data) {
+                                        // Show the selected photo
+                                        Image(uiImage: uiImage)
+                                            .resizable()
+                                            .scaledToFill() // Ensures photo fills the square
+                                            .frame(width: 100, height: 100)
+                                            .clipShape(RoundedRectangle(cornerRadius: 12)) // Clips the overflowing image
+                                    } else if hasProfileUrl {
+                                        // STATE B: URL exists (Loading) -> Show Transparent
+                                        // This prevents the "person.fill" from flashing while waiting for download
+                                        ShimmerView()
+                                            .frame(width: 100, height: 100)
+                                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                                        
+                                    } else {
+                                        // STATE C: No URL exists at all -> Show Default Person Icon
+                                        Image(systemName: "person.fill")
+                                            .resizable()
+                                            .scaledToFit()
+                                            .padding(10)
+                                            .foregroundColor(.gray)
+                                    }
+                                }
+                                .frame(width: 100, height: 100)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))          // ← add
+                                .contentShape(RoundedRectangle(cornerRadius: 12))
+                                .onTapGesture {
+                                    if isCurrentUser {
+                                        if !isNavigated {
+                                            if viewModel.profileImageData == nil {
+                                                showPhotosPicker = true
+                                            } else {
+                                                isImageMenuOpen = true
+                                            }
                                         } else {
-                                            // For other users, maybe just open preview
-                                            if displayImageData != nil {
+                                            if viewModel.profileImageData != nil {
                                                 isPreviewOpen = true
                                             }
                                         }
+                                        
+                                    } else {
+                                        // For other users, maybe just open preview
+                                        if displayImageData != nil {
+                                            isPreviewOpen = true
+                                        }
                                     }
-                                    
-                                    
-                                    VStack() {
-                                        // 1. Followers Link
-                                        let followersCount = abs(displayFollowers ?? 0)
-                                        let hasFollowers = followersCount > 0
-                                        
-                                        NavigationLink(destination: FollowsView(
-                                            username: username,
-                                            listType: "followers",
-                                            dateDisabled: false
-                                        )) {
-                                            HStack {
-                                                Text(followerText(for: displayFollowers))
-                                                    .font(.system(size: 17)).fixedSize()
-                                                    .foregroundColor(.white.opacity(0.9))
-                                                
-                                                Spacer()
-                                                
-                                                HStack(spacing: 0) {
-                                                    Rectangle()
-                                                        .fill(Color(red: 2 / 255, green: 132 / 255, blue: 199 / 255))
-                                                        .frame(height: 3)
-                                                        .padding(0)
-                                                    
-                                                    Rectangle()
-                                                        .fill(Color(red: 7 / 255, green: 89 / 255, blue: 133 / 255))
-                                                        .frame(width: 8, height: 8, alignment: .trailing)
-                                                        .padding(0)
-                                                }
-                                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                            }
-                                        }
-                                        .buttonStyle(.plain) // Prevents blue text coloring
-                                        .allowsHitTesting(hasFollowers)
-                                        
-                                        // 2. Following Link
-                                        let followingCount = abs(displayFollowing ?? 0)
-                                        let hasFollowing = followingCount > 0
-                                        
-                                        NavigationLink(destination: FollowsView(
-                                            username: username,
-                                            listType: "following",
-                                            dateDisabled: false
-                                        )) {
-                                            HStack {
-                                                Text(followingText(for: displayFollowing))
-                                                    .font(.system(size: 17)).fixedSize()
-                                                    .foregroundColor(.white.opacity(0.9))
-                                                
-                                                Spacer()
-                                                
-                                                HStack(spacing: 0) {
-                                                    Rectangle()
-                                                        .fill(Color(red: 2 / 255, green: 132 / 255, blue: 199 / 255))
-                                                        .frame(height: 3)
-                                                        .padding(0)
-                                                    
-                                                    Rectangle()
-                                                        .fill(Color(red: 7 / 255, green: 89 / 255, blue: 133 / 255))
-                                                        .frame(width: 8, height: 8, alignment: .trailing)
-                                                        .padding(0)
-                                                }
-                                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                            }
-                                        }
-                                        .buttonStyle(.plain) // Prevents blue text coloring
-                                        .allowsHitTesting(hasFollowing)
-                                        
-                                        if !isCurrentUser {
-                                            
-                                            let amIFollowing = fetchedUser?.isFollowing ?? false
-                                            
-                                            FollowActionRow(isFollowing: amIFollowing) {
-                                                var transaction = Transaction()
-                                                transaction.animation = nil
-                                                
-                                                withTransaction(transaction) {
-                                                    handleFollowToggle()
-                                                    //isFollowingLocal.toggle()
-                                                }
-                                            }
-                                            .disabled(isLoading)
-                                            .opacity(isLoading ? 0.5 : 1)
-                                            .frame(maxHeight: .infinity, alignment: .center)
-                                        }
-                                        
-                                    }
-                                    .padding(.leading, 12)
                                 }
-                                .frame(maxWidth: .infinity, maxHeight: 100) // Set height for row
-                                .padding(.top, 4)
-                                .padding(.bottom, 4)
                                 
-                                if let bio = displayBio, !bio.isEmpty {
-                                    HStack {
-                                        Text(bio.toMarkdown())
-                                            .font(.system(size: 17)) // Adjust size to match styling
-                                            .foregroundColor(Color(red: 156/255, green: 163/255, blue: 175/255)) // Matches text-gray-400
-                                            .lineLimit(3) // Matches max-h-[50px] + truncate behavior
-                                            .tint(.blue)
-                                            .multilineTextAlignment(.leading)
-                                            .fixedSize(horizontal: false, vertical: true) // Ensures text wraps properly
-                                            .environment(\.openURL, OpenURLAction { url in
-                                                // We trigger the sheet by setting this variable to a new struct
-                                                webViewData = WebViewData(url: url)
-                                                return .handled
-                                            })
-                                        Spacer() // Pushes text to the left
+                                
+                                VStack() {
+                                    // 1. Followers Link
+                                    let followersCount = abs(displayFollowers ?? 0)
+                                    let hasFollowers = followersCount > 0
+                                    
+                                    NavigationLink(destination: FollowsView(
+                                        username: username,
+                                        listType: "followers",
+                                        dateDisabled: false
+                                    )) {
+                                        HStack {
+                                            Text(followerText(for: displayFollowers))
+                                                .font(.system(size: 17)).fixedSize()
+                                                .foregroundColor(.white.opacity(0.9))
+                                            
+                                            Spacer()
+                                            
+                                            HStack(spacing: 0) {
+                                                Rectangle()
+                                                    .fill(Color(red: 2 / 255, green: 132 / 255, blue: 199 / 255))
+                                                    .frame(height: 3)
+                                                    .padding(0)
+                                                
+                                                Rectangle()
+                                                    .fill(Color(red: 7 / 255, green: 89 / 255, blue: 133 / 255))
+                                                    .frame(width: 8, height: 8, alignment: .trailing)
+                                                    .padding(0)
+                                            }
+                                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                        }
                                     }
-                                    .padding(.top, 6) // Matches mt-4
-                                    //.border(Color.red, width: 2)
+                                    .buttonStyle(.plain) // Prevents blue text coloring
+                                    .allowsHitTesting(hasFollowers)
+                                    
+                                    // 2. Following Link
+                                    let followingCount = abs(displayFollowing ?? 0)
+                                    let hasFollowing = followingCount > 0
+                                    
+                                    NavigationLink(destination: FollowsView(
+                                        username: username,
+                                        listType: "following",
+                                        dateDisabled: false
+                                    )) {
+                                        HStack {
+                                            Text(followingText(for: displayFollowing))
+                                                .font(.system(size: 17)).fixedSize()
+                                                .foregroundColor(.white.opacity(0.9))
+                                            
+                                            Spacer()
+                                            
+                                            HStack(spacing: 0) {
+                                                Rectangle()
+                                                    .fill(Color(red: 2 / 255, green: 132 / 255, blue: 199 / 255))
+                                                    .frame(height: 3)
+                                                    .padding(0)
+                                                
+                                                Rectangle()
+                                                    .fill(Color(red: 7 / 255, green: 89 / 255, blue: 133 / 255))
+                                                    .frame(width: 8, height: 8, alignment: .trailing)
+                                                    .padding(0)
+                                            }
+                                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                        }
+                                    }
+                                    .buttonStyle(.plain) // Prevents blue text coloring
+                                    .allowsHitTesting(hasFollowing)
+                                    
+                                    if !isCurrentUser {
+                                        
+                                        let amIFollowing = fetchedUser?.isFollowing ?? false
+                                        
+                                        FollowActionRow(isFollowing: amIFollowing) {
+                                            var transaction = Transaction()
+                                            transaction.animation = nil
+                                            
+                                            withTransaction(transaction) {
+                                                handleFollowToggle()
+                                                //isFollowingLocal.toggle()
+                                            }
+                                        }
+                                        .disabled(isLoading)
+                                        .opacity(isLoading ? 0.5 : 1)
+                                        .frame(maxHeight: .infinity, alignment: .center)
+                                    }
+                                    
+                                }
+                                .padding(.leading, 12)
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: 100) // Set height for row
+                            .padding(.top, 4)
+                            .padding(.bottom, 4)
+                            
+                            if let bio = displayBio, !bio.isEmpty {
+                                HStack {
+                                    Text(bio.toMarkdown())
+                                        .font(.system(size: 17)) // Adjust size to match styling
+                                        .foregroundColor(Color(red: 156/255, green: 163/255, blue: 175/255)) // Matches text-gray-400
+                                        .lineLimit(3) // Matches max-h-[50px] + truncate behavior
+                                        .tint(.blue)
+                                        .multilineTextAlignment(.leading)
+                                        .fixedSize(horizontal: false, vertical: true) // Ensures text wraps properly
+                                        .environment(\.openURL, OpenURLAction { url in
+                                            // We trigger the sheet by setting this variable to a new struct
+                                            webViewData = WebViewData(url: url)
+                                            return .handled
+                                        })
+                                    Spacer() // Pushes text to the left
+                                }
+                                .padding(.top, 6) // Matches mt-4
+                                //.border(Color.red, width: 2)
+                            }
+                        }
+                        .padding(.bottom, hasBio ? 4 : 4)
+                        .padding(.horizontal, 16)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { profileHeaderHeight = $0 }
+                        
+                        Section {
+                            ZStack(alignment: .top) {
+                                Color.clear
+                                    .containerRelativeFrame(.vertical) { height, _ in
+                                        max(0, height - tabHeaderHeight)
+                                    }
+                                    .allowsHitTesting(false)
+                                
+                                if selectedTab == "thoughts" {
+                                    ProfileThoughtsSectionView(
+                                        viewModel: thoughtsViewModel,
+                                        profileUsername: username,
+                                        currentLoggedUser: viewModel.currentUser?.username ?? ""
+                                    )
+                                    .padding(.horizontal, 16)
+                                    .padding(.top, 8)
+                                    .padding(.bottom, 16)
+                                } else {
+                                    Text("Coming soon...")
+                                        .frame(maxWidth: .infinity, alignment: .top)
+                                        .padding(.top, 8)
+                                        .padding(.bottom, 16)
                                 }
                             }
+                        } header: {
+                            // --- STICKY TABS HEADER ---
+                            ProfileStickyTabsHeader(
+                                selectedTab: $selectedTab,
+                                hasBio: hasBio,
+                                thoughtsCount: displayThoughts
+                            )
                             .padding(.horizontal, 16)
-                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { profileHeaderHeight = $0 }
-                            
-                            Color.clear
-                                .frame(height: 0)
-                                .id("tabsAnchor")
-                            
-                            Section {
-                                ZStack(alignment: .top) {
-                                    Color.clear
-                                        .containerRelativeFrame(.vertical) { height, _ in
-                                            max(0, height - tabHeaderHeight)
-                                        }
-                                        .allowsHitTesting(false)
-                                    
-                                    if selectedTab == "thoughts" {
-                                        ProfileThoughtsSectionView(
-                                            viewModel: thoughtsViewModel,
-                                            profileUsername: username,
-                                            currentLoggedUser: viewModel.currentUser?.username ?? ""
-                                        )
-                                        .padding(.horizontal, 16)
-                                        .padding(.top, 8)
-                                    } else {
-                                        Text("Coming soon...")
-                                            .frame(maxWidth: .infinity, alignment: .top)
-                                            .padding(.top, 8)
-                                    }
-                                }
-                            } header: {
-                                // --- STICKY TABS HEADER ---
-                                ProfileStickyTabsHeader(
-                                    selectedTab: $selectedTab,
-                                    hasBio: hasBio,
-                                    thoughtsCount: displayThoughts
-                                )
-                                .id("StickyTabsHeader")
-                                .padding(.horizontal, 16)
-                                .padding(.bottom, 4)
-                                // Crucial: The background color ensures the scrollable thoughts don't bleed through the tabs!
-                                .background(Color(red: 17/255, green: 24/255, blue: 39/255))
-                                .onGeometryChange(for: CGFloat.self) { proxy in
-                                    proxy.size.height
-                                } action: { newValue in
-                                    tabHeaderHeight = newValue
-                                }
+                            .padding(.bottom, 4)
+                            // Crucial: The background color ensures the scrollable thoughts don't bleed through the tabs!
+                            .background(Color(red: 17/255, green: 24/255, blue: 39/255))
+                            .onGeometryChange(for: CGFloat.self) { proxy in
+                                proxy.size.height
+                            } action: { newValue in
+                                tabHeaderHeight = newValue
                             }
                         }
                     }
-                    .padding(.horizontal, -16)
-                    .scrollBounceBehavior(.basedOnSize)
-                    .defaultScrollAnchor(.top, for: .initialOffset)
-                    .onChange(of: selectedTab) { _, _ in
-                        // Only needed if we're scrolled past the point where the tabs are pinned
-                        guard scrollState.offsetY > profileHeaderHeight + 0.5 else { return }
+                }
+                .scrollIndicators(.hidden)
+                .clipped()
+                .scrollPosition($scrollPosition)
+                .scrollBounceBehavior(.basedOnSize)
+                .defaultScrollAnchor(.top, for: .initialOffset)
+                .onChange(of: selectedTab) { _, _ in
+                    // Only needed if we're scrolled past the point where the tabs are pinned
+                    guard profileHeaderHeight > 0,
+                          scrollState.offsetY > profileHeaderHeight + 0.5 else { return }
 
-                        var t = Transaction()
-                        t.disablesAnimations = true
-                        withTransaction(t) { proxy.scrollTo("tabsAnchor", anchor: .top) }
-
-                        // Safety net in case layout lands a frame late
-                        pendingTabClamp = true
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { pendingTabClamp = false }
+                    var t = Transaction()
+                    t.disablesAnimations = true
+                    withTransaction(t) {
+                        scrollPosition.scrollTo(y: profileHeaderHeight)
                     }
-                    .onScrollGeometryChange(for: ScrollMetrics.self) { geo in
-                        ScrollMetrics(
-                            offsetY: geo.contentOffset.y,
-                            maxY: max(0, geo.contentSize.height - geo.containerSize.height)
-                        )
-                    } action: { _, metrics in
-                        scrollState.offsetY = metrics.offsetY          // always track
-                        guard pendingTabClamp, metrics.offsetY > metrics.maxY + 0.5 else { return }
-                        pendingTabClamp = false                        // consume only when we actually clamp
-                        var t = Transaction()
-                        t.disablesAnimations = true
-                        withTransaction(t) { proxy.scrollTo("tabsAnchor", anchor: .top) }
-                    }
-                    
+                }
+                .onScrollGeometryChange(for: CGFloat.self) { geo in
+                    geo.contentOffset.y + geo.contentInsets.top
+                } action: { _, offsetY in
+                    scrollState.offsetY = offsetY
                 }
             }
-            .padding(isCurrentUser && !isNavigated ? [.all] : [.horizontal, .bottom])
             // --- ALERTS & SHEETS ---
             .alert("Max 250 following", isPresented: $showLimitAlert) {
                 Button("OK", role: .cancel) { }
@@ -1118,12 +1100,6 @@ struct Follow {
 }
 
 
-private struct ScrollMetrics: Equatable {
-    var offsetY: CGFloat
-    var maxY: CGFloat
-}
-
-
 private final class ScrollState { var offsetY: CGFloat = 0 }
 
 
@@ -1205,7 +1181,7 @@ private struct ProfileStickyTabsHeader: View {
             }
         }
         .frame(height: 44)                // fits within max-h-[50px], crisp 44pt tap target
-        .padding(.top, hasBio ? 8 : 16)   // mt-2 : mt-4
+        .padding(.top, 0)  // mt-2 : mt-4
         .accessibilityElement(children: .contain)
     }
 
