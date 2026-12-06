@@ -80,6 +80,12 @@ struct ContentView: View {
                     selectedNavItem = "login"
                 }
             }
+            .onChange(of: selectedNavItem) { oldValue, newValue in
+                if (oldValue == "profile" && newValue != "profile") ||
+                   (newValue == "profile" && oldValue != "profile") {
+                    NotificationCenter.default.post(name: Notification.Name("resetProfileScroll"), object: nil)
+                }
+            }
             .onReceive(NotificationCenter.default.publisher(for: Notification.Name("SwitchToSearchTab"))) { _ in
                     selectedNavItem = "search"
                 }

@@ -33,11 +33,11 @@ struct ProfileBasicView: View {
     @State private var isPreviewOpen = false
     //let uploadService = UploadService(signedPostEndpoint: URL(string: "https://www.thodea.com/api/uploadURL")!)
     
-    @StateObject private var thoughtsViewModel = ProfileThoughtsViewModel()
+    @StateObject private var thoughtsViewModel: ProfileThoughtsViewModel
     
     @EnvironmentObject var bunnyService: BunnyUploadService // <--- Use the shared instance
     
-    @State private var isLoading: Bool = true
+    @State private var isLoading: Bool
     // 1. Check if we are looking at our own profile
     var isCurrentUser: Bool {
         return viewModel.currentUser?.username == username
@@ -62,6 +62,23 @@ struct ProfileBasicView: View {
     @State private var scrollPosition = ScrollPosition(point: .zero)
     @State private var scrollState = ScrollState()
     
+    init(username: String, isNavigated: Bool) {
+        self.username = username
+        self.isNavigated = isNavigated
+        _thoughtsViewModel = StateObject(wrappedValue: ProfileThoughtsViewModel(username: username))
+        if isNavigated, let cached = ProfileCache.shared.get(username: username) {
+            _fetchedUser = State(initialValue: cached.info)
+            _fetchedProfileImageData = State(initialValue: cached.imageData)
+            _fetchedProfileMiniImageData = State(initialValue: cached.miniImageData)
+            _isLoading = State(initialValue: false)
+        } else {
+            _fetchedUser = State(initialValue: nil)
+            _fetchedProfileImageData = State(initialValue: nil)
+            _fetchedProfileMiniImageData = State(initialValue: nil)
+            _isLoading = State(initialValue: true)
+        }
+    }
+
     // 1. Reusable Messages Button Component
     private var messagesButton: some View {
         ZStack(alignment: .topTrailing) {
@@ -224,23 +241,35 @@ struct ProfileBasicView: View {
                                             .clipShape(RoundedRectangle(cornerRadius: 12))
                                     }
                                     
-                                    // 3. LOGIC TO SHOW SELECTED IMAGE OR DEFAULT ICON
-                                    if let data = displayImageData, let uiImage = UIImage(data: data) {
-                                        // Show the selected photo
+                                if let data = displayImageData, let uiImage = UIImage(data: data) {
+                                        // Show cached or selected photo immediately on Frame 1
                                         Image(uiImage: uiImage)
                                             .resizable()
-                                            .scaledToFill() // Ensures photo fills the square
+                                            .scaledToFill()
                                             .frame(width: 100, height: 100)
-                                            .clipShape(RoundedRectangle(cornerRadius: 12)) // Clips the overflowing image
+                                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                                    } else if let urlStr = isCurrentUser ? viewModel.currentUser?.profileUrl : fetchedUser?.profileUrl,
+                                              let url = URL(string: urlStr) {
+                                        KFImage(url)
+                                            .loadDiskFileSynchronously()
+                                            .placeholder {
+                                                ShimmerView()
+                                                    .frame(width: 100, height: 100)
+                                                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                                                    .contentShape(Rectangle())
+                                            }
+                                            .resizable()
+                                            .scaledToFill()
+                                            .frame(width: 100, height: 100)
+                                            .clipped()
+                                            .clipShape(RoundedRectangle(cornerRadius: 12))
                                     } else if hasProfileUrl {
-                                        // STATE B: URL exists (Loading) -> Show Transparent
-                                        // This prevents the "person.fill" from flashing while waiting for download
+                                        // Still loading profile info -> show shimmer without flashing person.fill
                                         ShimmerView()
                                             .frame(width: 100, height: 100)
                                             .clipShape(RoundedRectangle(cornerRadius: 12))
-                                        
                                     } else {
-                                        // STATE C: No URL exists at all -> Show Default Person Icon
+                                        // No URL exists at all -> show default person icon
                                         Image(systemName: "person.fill")
                                             .resizable()
                                             .scaledToFit()
@@ -481,6 +510,9 @@ struct ProfileBasicView: View {
                     }
                 }
             }
+            .onReceive(NotificationCenter.default.publisher(for: Notification.Name("resetProfileScroll"))) { _ in
+                            resetScrollToTop()
+                        }
             .sheet(item: $webViewData) { data in
                 FullScreenModalView(url: data.url)
                     .edgesIgnoringSafeArea(.all)
@@ -733,6 +765,7 @@ struct ProfileBasicView: View {
                 // Matches your Next.js useEffect mounting lifecycle conditions
                 if isCurrentUser && !isNavigated {
                     viewModel.listenToCurrentUser()
+                    resetScrollToTop()
                 }
             }
         }
@@ -758,6 +791,22 @@ struct ProfileBasicView: View {
         }
     }
     
+    private func resetScrollToTop() {
+            guard isCurrentUser && !isNavigated else { return }
+
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) {
+                if selectedTab != "thoughts" {
+                    selectedTab = "thoughts"
+                }
+                if abs(scrollState.offsetY) > 0.5 {
+                    scrollState.offsetY = 0
+                    scrollPosition.scrollTo(y: 0)
+                }
+            }
+        }
+
     /// Checks cache first; if missing, fetches from network.
     func loadInitial() async {
         // 1. Check if data exists in Cache

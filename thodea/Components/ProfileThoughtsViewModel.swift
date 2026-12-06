@@ -21,7 +21,13 @@ class ProfileThoughtsViewModel: ObservableObject {
     private let maxLimit: Int = 7 // 👈 Adjust page size (10 makes sense to reach 20 in two smooth pages)
     private let absoluteMaxLimit: Int = 100 // 👈 The requested hard limit
     
-    init() {
+    init(username: String? = nil) {
+            if let username, !username.isEmpty,
+               let cachedData = ThoughtsCache.shared.get(username: username) {
+                self.thoughts = cachedData.thoughts
+                self.lastDocument = cachedData.lastDocument
+                self.hasMore = cachedData.hasMore
+            }
             NotificationCenter.default.addObserver(
                 forName: .thoughtUpdated,
                 object: nil,
