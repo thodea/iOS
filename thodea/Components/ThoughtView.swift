@@ -24,7 +24,9 @@ struct ThoughtView: View {
     @State private var localClickCount: Int
     @State private var localLoveCount: Int
     @State private var previewImageURL: URL? = nil
-
+    @State private var isLinkCopied = false
+    @State private var copyFeedbackID = UUID()
+    
     init(thought: Thought) {
         self.thought = thought
         _isHeartTapped = State(initialValue: thought.loved)
@@ -125,6 +127,32 @@ struct ThoughtView: View {
                             return .handled
                         })*/
                      // Add inset padding
+                Menu {
+                    Button {
+                        copyShareURL()
+                    } label: {
+                        Label("Copy link", systemImage: "doc.on.doc")
+                    }
+
+                    if let shareURL {
+                        ShareLink(
+                            item: shareURL,
+                            subject: Text(thought.createdBy),
+                            message: shareText.isEmpty ? nil : Text(shareText)
+                        ) {
+                            Label("Share via…", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                } label: {
+                    Image(systemName: isLinkCopied ? "checkmark" : "square.and.arrow.up")
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundColor(isLinkCopied ? .green : Color(red: 156 / 255, green: 163 / 255, blue: 175 / 255))
+                        .frame(width: 24, height: 24, alignment: .topTrailing)
+                        .offset(x: 2, y: -1)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isLinkCopied ? "Link copied" : "Share thought")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 8)
@@ -444,6 +472,28 @@ struct ThoughtView: View {
                     currentUsername: username,
                     currentUserEmail: email
                 )
+            }
+        }
+    }
+    
+    private var shareURL: URL? {
+        let encodedUser = thought.createdBy.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? thought.createdBy
+        return URL(string: "https://www.thodea.com/thought/\(encodedUser)/\(thought.postId)")
+    }
+
+    private var shareText: String {
+        String(thought.message.trimmingCharacters(in: .whitespacesAndNewlines).prefix(140))
+    }
+
+    private func copyShareURL() {
+        guard let shareURL else { return }
+        UIPasteboard.general.string = shareURL.absoluteString
+        let token = UUID()
+        copyFeedbackID = token
+        isLinkCopied = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            if copyFeedbackID == token {
+                isLinkCopied = false
             }
         }
     }

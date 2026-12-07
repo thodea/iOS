@@ -15,6 +15,7 @@ struct ProfileThoughtsSectionView: View {
     // Pass these in from your parent ProfileBasicView
     let profileUsername: String 
     let currentLoggedUser: String
+    var emptyText: String = "No thoughts yet."
     
     var body: some View {
         LazyVStack(spacing: 5) {
@@ -41,6 +42,13 @@ struct ProfileThoughtsSectionView: View {
                     
                     Spacer()
                 }
+            }
+            if viewModel.thoughts.isEmpty && !viewModel.isLoading && !viewModel.hasMore {
+                Text(emptyText)
+                    .foregroundColor(Color(red: 156/255, green: 163/255, blue: 175/255))
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 56)
             }
         }
         .onAppear {
