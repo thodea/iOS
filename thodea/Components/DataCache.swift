@@ -161,4 +161,8 @@ class ThoughtsCache: ObservableObject {
     func save(username: String, thoughts: [Thought], lastDoc: DocumentSnapshot?, hasMore: Bool) {
         storage[username] = CachedThoughtsData(thoughts: thoughts, lastDocument: lastDoc, hasMore: hasMore)
     }
+    
+    func invalidate(username: String) {
+        storage.removeValue(forKey: username)
+    }
 }

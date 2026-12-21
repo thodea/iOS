@@ -191,4 +191,24 @@ class ProfileThoughtsViewModel: ObservableObject {
         
         self.isLoading = false
     }
+    
+    @MainActor
+    func refreshThoughts(for username: String, currentUserName: String) async {
+        ThoughtsCache.shared.invalidate(username: username)
+        lastDocument = nil
+        hasMore = true
+        thoughts = []
+        await fetchThoughts(for: username, currentUserName: currentUserName)
+    }
+
+    @MainActor
+    func removeThoughtLocally(postId: Int, username: String) {
+        thoughts.removeAll { $0.postId == postId }
+        ThoughtsCache.shared.save(
+            username: username,
+            thoughts: thoughts,
+            lastDoc: lastDocument,
+            hasMore: hasMore
+        )
+    }
 }

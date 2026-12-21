@@ -5,12 +5,20 @@
 //  Created by Nikolay Pevnev on 12/24/24.
 //
 
-
 import SwiftUI
 import UIKit
 
 fileprivate struct UITextViewWrapper: UIViewRepresentable {
     typealias UIViewType = UITextView
+
+    static let fontSize: CGFloat = 18 // Matches Next.js text-lg
+    static let verticalInset: CGFloat = 8
+    static var minHeight: CGFloat {
+        ceil(UIFont.systemFont(ofSize: fontSize).lineHeight) + verticalInset * 2
+    }
+    static var maxHeight: CGFloat {
+        ceil(UIFont.systemFont(ofSize: fontSize).lineHeight * 12) + verticalInset * 2 // Matches Next.js maxRows={12}
+    }
 
     @Binding var text: String
     @Binding var calculatedHeight: CGFloat
@@ -21,15 +29,16 @@ fileprivate struct UITextViewWrapper: UIViewRepresentable {
         textField.delegate = context.coordinator
 
         textField.isEditable = true
-        textField.font = UIFont.systemFont(ofSize: 26)
+        textField.font = UIFont.systemFont(ofSize: Self.fontSize)
         textField.isSelectable = true
         textField.isUserInteractionEnabled = true
         textField.isScrollEnabled = true
         textField.backgroundColor = UIColor.clear
         textField.textColor = UIColor(red: 229/255, green: 231/255, blue: 235/255, alpha: 1.0)
         textField.clipsToBounds = true
-            textField.textContainer.lineFragmentPadding = 0 // Remove left/right padding within the text container
-            textField.contentInset = .zero // Remove additional content inset
+        textField.textContainer.lineFragmentPadding = 0
+        textField.textContainerInset = UIEdgeInsets(top: Self.verticalInset, left: 0, bottom: Self.verticalInset, right: 0)
+        textField.contentInset = .zero
         if nil != onDone {
             textField.returnKeyType = .done
         }
@@ -49,11 +58,12 @@ fileprivate struct UITextViewWrapper: UIViewRepresentable {
     }
 
     fileprivate static func recalculateHeight(view: UIView, result: Binding<CGFloat>) {
-        let maxHeight: CGFloat = 7 * 35 // 7 lines * 35 points (line height approximation)
+        guard view.frame.size.width > 0 else { return }
         let newSize = view.sizeThatFits(CGSize(width: view.frame.size.width, height: CGFloat.greatestFiniteMagnitude))
-        if result.wrappedValue != newSize.height {
+        let clamped = max(minHeight, min(ceil(newSize.height), maxHeight))
+        if abs(result.wrappedValue - clamped) > 0.5 {
             DispatchQueue.main.async {
-                result.wrappedValue =  min(newSize.height, maxHeight) // !! must be called asynchronously
+                result.wrappedValue = clamped
             }
         }
     }
@@ -74,12 +84,10 @@ fileprivate struct UITextViewWrapper: UIViewRepresentable {
         }
 
         func textViewDidChange(_ uiView: UITextView) {
-            
             if uiView.text.count > 750 {
-                // Cut the text off at 750 characters
                 uiView.text = String(uiView.text.prefix(750))
             }
-            
+
             text.wrappedValue = uiView.text
             UITextViewWrapper.recalculateHeight(view: uiView, result: calculatedHeight)
         }
@@ -93,56 +101,44 @@ fileprivate struct UITextViewWrapper: UIViewRepresentable {
             return true
         }
     }
-
 }
 
 struct MultilineTextField: View {
-
     private var placeholder: String
     private var onCommit: (() -> Void)?
 
     @Binding private var text: String
-    private var internalText: Binding<String> {
-        Binding<String>(get: { self.text } ) {
-            self.text = $0
-            self.showingPlaceholder = $0.isEmpty
-        }
-    }
+    @State private var dynamicHeight: CGFloat = UITextViewWrapper.minHeight
 
-    @State private var dynamicHeight: CGFloat = 46
-    @State private var showingPlaceholder = false
-
-    init (_ placeholder: String = "", text: Binding<String>, onCommit: (() -> Void)? = nil) {
+    init(_ placeholder: String = "", text: Binding<String>, onCommit: (() -> Void)? = nil) {
         self.placeholder = placeholder
         self.onCommit = onCommit
         self._text = text
-        self._showingPlaceholder = State<Bool>(initialValue: self.text.isEmpty)
     }
 
     var body: some View {
-        UITextViewWrapper(text: self.internalText, calculatedHeight: $dynamicHeight, onDone: onCommit)
+        UITextViewWrapper(text: $text, calculatedHeight: $dynamicHeight, onDone: onCommit)
             .frame(minHeight: dynamicHeight, maxHeight: dynamicHeight)
             .overlay(
                 VStack {
                     Spacer()
                     Rectangle()
-                        .fill(Color(red: 30/255, green: 58/255, blue: 138/255)) // Bottom line color
-                        .frame(height: 3) // Adjust the height of the bottom line
+                        .fill(Color(red: 30/255, green: 58/255, blue: 138/255))
+                        .frame(height: 2) // Matches Next.js border-b-2
                 }
             )
-            .frame(minHeight: dynamicHeight, maxHeight: dynamicHeight)
             .background(placeholderView, alignment: .topLeading)
-        
     }
 
     var placeholderView: some View {
         Group {
-            if showingPlaceholder {
+            if text.isEmpty {
                 Text(placeholder)
-                    .font(.system(size: 26)) // Change the text size here
+                    .font(.system(size: UITextViewWrapper.fontSize))
                     .foregroundColor(.gray)
-                    .padding(.leading, 4)
-                    .padding(.top, 8)
+                    .padding(.leading, 0)
+                    .padding(.top, UITextViewWrapper.verticalInset)
+                    .allowsHitTesting(false)
             }
         }
     }
@@ -150,18 +146,16 @@ struct MultilineTextField: View {
 
 #if DEBUG
 struct MultilineTextField_Previews: PreviewProvider {
-    static var test:String = ""//some very very very long description string to be initially wider than screen"
-    static var testBinding = Binding<String>(get: { test }, set: {
-//        print("New value: \($0)")
-        test = $0 } )
+    static var test: String = ""
+    static var testBinding = Binding<String>(get: { test }, set: { test = $0 })
 
     static var previews: some View {
         VStack(alignment: .leading) {
             Text("Description:")
-            MultilineTextField("Enter some text here", text: testBinding, onCommit: {
+            MultilineTextField("Thought", text: testBinding, onCommit: {
                 print("Final text: \(test)")
             })
-                .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.black))
+            .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.black))
             Text("Something static here...")
             Spacer()
         }

@@ -5,41 +5,58 @@
 //  Created by Nikolay Pevnev on 9/12/26.
 //
 
-
 import SwiftUI
 
 struct ProfileThoughtsSectionView: View {
-    //@StateObject private var viewModel = ProfileThoughtsViewModel()
+    @EnvironmentObject var authViewModel: AuthViewModel
     @ObservedObject var viewModel: ProfileThoughtsViewModel
 
     // Pass these in from your parent ProfileBasicView
-    let profileUsername: String 
+    let profileUsername: String
     let currentLoggedUser: String
     var emptyText: String = "No thoughts yet."
-    
+    var isThoughtsTab: Bool = false
+
     var body: some View {
         LazyVStack(spacing: 5) {
             // 1. Render Thoughts
             ForEach(Array(viewModel.thoughts.enumerated()), id: \.element.id) { index, thought in
-                ThoughtView(thought: thought)
-                    .onAppear {
-                        // 👈 2. Set threshold to trigger 3 items before the bottom
-                        let prefetchThreshold = max(0, viewModel.thoughts.count - 3)
-                        
-                        // 👈 3. If we cross the threshold and have more to load, trigger the fetch!
-                        if index >= prefetchThreshold && viewModel.hasMore {
-                            Task {
-                                await viewModel.fetchThoughts(for: profileUsername, currentUserName: currentLoggedUser)
-                            }
+                let canManageThought = isThoughtsTab
+                    && !currentLoggedUser.isEmpty
+                    && profileUsername == currentLoggedUser
+                    && thought.createdBy == currentLoggedUser
+
+                ThoughtView(
+                    thought: thought,
+                    showMoreMenu: canManageThought,
+                    onDelete: {
+                        let email = authViewModel.userSession?.email ?? ""
+                        viewModel.removeThoughtLocally(postId: thought.postId, username: profileUsername)
+                        authViewModel.currentUser?.thoughts = max(0, (authViewModel.currentUser?.thoughts ?? 1) - 1)
+                        Task {
+                            _ = await ThoughtActionService.shared.deletePost(
+                                postId: thought.postId,
+                                createdBy: thought.createdBy,
+                                currentUserEmail: email
+                            )
                         }
                     }
+                )
+                .onAppear {
+                    let prefetchThreshold = max(0, viewModel.thoughts.count - 3)
+                    if index >= prefetchThreshold && viewModel.hasMore {
+                        Task {
+                            await viewModel.fetchThoughts(for: profileUsername, currentUserName: currentLoggedUser)
+                        }
+                    }
+                }
             }
-            
+
             // 2. Exact requested Spinner logic
             if viewModel.isLoading {
                 VStack {
                     ContinuousProgressView()
-                    
+
                     Spacer()
                 }
             }
@@ -59,6 +76,12 @@ struct ProfileThoughtsSectionView: View {
                 }
             }
         }
-        //.border(.red, width: 2)
+        .onReceive(NotificationCenter.default.publisher(for: .thoughtCreated)) { notification in
+            guard let createdBy = notification.userInfo?["username"] as? String,
+                  createdBy == profileUsername else { return }
+            Task {
+                await viewModel.refreshThoughts(for: profileUsername, currentUserName: currentLoggedUser)
+            }
+        }
     }
 }

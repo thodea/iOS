@@ -41,7 +41,7 @@ struct FeedView: View {
                         .shadow(color: Color.black.opacity(1), radius: 4, x: 0, y: 1)
                 }.padding(.bottom, 6)
                 
-                ThoughtView(thought: mockThought)
+                //ThoughtView(thought: mockThought)
                 //ThoughtView(thought: mockThought)
                 
                 

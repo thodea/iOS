@@ -16,6 +16,9 @@ struct ThoughtView: View {
 
     
     let thought: Thought
+    var showMoreMenu: Bool = false
+    var onDelete: (() -> Void)? = nil
+
     @State private var isHeartTapped = false
     @State private var heartScale: CGFloat = 1.0
     @State private var heartColor: Color = Color(red: 156 / 255, green: 163 / 255, blue: 175 / 255)
@@ -26,9 +29,12 @@ struct ThoughtView: View {
     @State private var previewImageURL: URL? = nil
     @State private var isLinkCopied = false
     @State private var copyFeedbackID = UUID()
-    
-    init(thought: Thought) {
+    @State private var showDeleteConfirmation = false
+
+    init(thought: Thought, showMoreMenu: Bool = false, onDelete: (() -> Void)? = nil) {
         self.thought = thought
+        self.showMoreMenu = showMoreMenu
+        self.onDelete = onDelete
         _isHeartTapped = State(initialValue: thought.loved)
         _localClickCount = State(initialValue: thought.clickCount ?? 0)
         _localLoveCount = State(initialValue: thought.loveCount)
@@ -94,69 +100,71 @@ struct ThoughtView: View {
 
         //Color.green.edgesIgnoringSafeArea(.all)
         VStack(alignment: .leading, spacing: 8) {
-            HStack(){
+            HStack {
                 if let imageURL = thought.imageURL {
-                    ImageView(imageURL: imageURL, size: 24);
-                    /*AsyncImage(url: URL(string: imageURL), transaction: Transaction(animation: .easeInOut)) { phase in
-                            switch phase {
-                            case .empty:
-                                ProgressView()
-                            case .success(let image):
-                                image
-                                    .resizable()
-                                    .scaledToFill()
-                                    .frame(width: 20, height: 20)
-                                    .clipShape(RoundedRectangle(cornerRadius: 5))
-                            case .failure:
-                                Image(systemName: "photo")
-                                    .frame(width: 40, height: 40)
-                                    .foregroundColor(.gray)
-                            @unknown default:
-                                EmptyView()
-                            }
-                        }*/
+                    ImageView(imageURL: imageURL, size: 24)
                 }
                 Text(thought.profileDeleted == true ? "Deleted User" : thought.createdBy)
                     .font(.headline)
                     .fontWeight(.semibold)
                     .foregroundColor(Color(red: 156 / 255, green: 163 / 255, blue: 175 / 255))
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, -2)
-                    /*.environment(\.openURL, OpenURLAction { url in
-                            // Handle the URL opening here
-                            return .handled
-                        })*/
-                     // Add inset padding
-                Menu {
-                    Button {
-                        copyShareURL()
-                    } label: {
-                        Label("Copy link", systemImage: "doc.on.doc")
-                    }
+                    .offset(y: -0.5)
 
-                    if let shareURL {
-                        ShareLink(
-                            item: shareURL,
-                            subject: Text(thought.createdBy),
-                            message: shareText.isEmpty ? nil : Text(shareText)
-                        ) {
-                            Label("Share via…", systemImage: "square.and.arrow.up")
+                HStack(spacing: 16) {
+                    Menu {
+                        Button {
+                            copyShareURL()
+                        } label: {
+                            Label("Copy link", systemImage: "doc.on.doc")
                         }
+
+                        if let shareURL {
+                            ShareLink(
+                                item: shareURL,
+                                subject: Text(thought.createdBy),
+                                message: shareText.isEmpty ? nil : Text(shareText)
+                            ) {
+                                Label("Share via…", systemImage: "square.and.arrow.up")
+                            }
+                        }
+                    } label: {
+                        Image(systemName: isLinkCopied ? "checkmark" : "square.and.arrow.up")
+                            .font(.system(size: 13, weight: .regular))
+                            .foregroundColor(isLinkCopied ? .green : Color(red: 156 / 255, green: 163 / 255, blue: 175 / 255))
+                            .frame(width: 24, height: 24, alignment: .trailing)
+                            .offset(x: 2)
+                            .contentShape(Rectangle())
                     }
-                } label: {
-                    Image(systemName: isLinkCopied ? "checkmark" : "square.and.arrow.up")
-                        .font(.system(size: 13, weight: .regular))
-                        .foregroundColor(isLinkCopied ? .green : Color(red: 156 / 255, green: 163 / 255, blue: 175 / 255))
-                        .frame(width: 24, height: 24, alignment: .topTrailing)
-                        .offset(x: 2, y: -1)
-                        .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(isLinkCopied ? "Link copied" : "Share thought")
+
+                    if showMoreMenu {
+                        Menu {
+                            Button(role: .destructive) {
+                                showDeleteConfirmation = true
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                        } label: {
+                            HStack(spacing: 2) {
+                                ForEach(0..<3, id: \.self) { _ in
+                                    Circle()
+                                        .frame(width: 6, height: 6)
+                                }
+                            }
+                            .foregroundColor(Color(red: 156 / 255, green: 163 / 255, blue: 175 / 255))
+                            .frame(width: 24, height: 24, alignment: .trailing)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("More options")
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(isLinkCopied ? "Link copied" : "Share thought")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 8)
-            .padding(.top, 6)
+            .padding(.top, 4)
             //.border(.red, width: 2)
             
             let message = thought.message.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -355,6 +363,14 @@ struct ThoughtView: View {
             .padding(.bottom, 6)
            
         }
+        .alert("Delete Thought?", isPresented: $showDeleteConfirmation) {
+                Button("Delete", role: .destructive) {
+                    onDelete?()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This action cannot be undone.")
+            }
         .onChange(of: urlToOpen) { _, newURL in
             if newURL != nil {
                 //print("New URL: \(newURL.absoluteString)")

@@ -820,7 +820,8 @@ struct ProfileBasicView: View {
             ProfileThoughtsSectionView(
                 viewModel: thoughtsViewModel,
                 profileUsername: username,
-                currentLoggedUser: viewModel.currentUser?.username ?? ""
+                currentLoggedUser: viewModel.currentUser?.username ?? "",
+                isThoughtsTab: true
             )
             .padding(.horizontal, 16)
             .padding(.top, 8)

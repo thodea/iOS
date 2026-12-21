@@ -99,4 +99,56 @@ class ThoughtActionService {
             print("❌ MongoDB Request Error: \(error)")
         }
     }
+    
+    /// Translates the Next.js `deletePost(...)` Server Action to Swift
+    func deletePost(
+        postId: Int,
+        createdBy: String,
+        currentUserEmail: String
+    ) async -> Bool {
+        let postIdStr = String(postId)
+
+        do {
+            // 1. RTDB: Decrement user thought count & remove thoughts/{postId} atomically
+            let rtdbUpdates: [String: Any] = [
+                "user/\(createdBy)/thoughts": ServerValue.increment(-1),
+                "thoughts/\(postIdStr)": NSNull()
+            ]
+            try await rtdb.updateChildValues(rtdbUpdates)
+
+            // 2. MongoDB: POST /api/mdb/delete
+            if let token = try await Auth.auth().currentUser?.getIDToken() {
+                try await deleteMongoDBPost(postId: postId, email: currentUserEmail, token: token)
+            }
+
+            // 3. Firestore: Delete user/{username}/thoughts/{postId}
+            try await fdb.collection("user").document(createdBy)
+                .collection("thoughts").document(postIdStr)
+                .delete()
+
+            return true
+        } catch {
+            print("❌ Error deleting post: \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    private func deleteMongoDBPost(postId: Int, email: String, token: String) async throws {
+        guard let url = URL(string: "\(apiBase)/api/mdb/delete") else { return }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "postId": postId,
+            "email": email
+        ])
+
+        let (_, response) = try await URLSession.shared.data(for: request)
+        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            throw URLError(.badServerResponse)
+        }
+    }
+    
 }

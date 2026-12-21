@@ -301,4 +301,5 @@ func startConversation(with targetUsername: String, currentUsername: String) asy
 
 extension Notification.Name {
     static let thoughtUpdated = Notification.Name("thoughtUpdated")
+    static let thoughtCreated = Notification.Name("thoughtCreated")
 }
