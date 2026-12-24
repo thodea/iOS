@@ -20,7 +20,7 @@ struct ProfileThoughtsSectionView: View {
     var body: some View {
         LazyVStack(spacing: 5) {
             // 1. Render Thoughts
-            ForEach(Array(viewModel.thoughts.enumerated()), id: \.element.id) { index, thought in
+            ForEach(Array(viewModel.displayThoughts.enumerated()), id: \.element.postId) { index, thought in
                 let canManageThought = isThoughtsTab
                     && !currentLoggedUser.isEmpty
                     && profileUsername == currentLoggedUser
@@ -29,21 +29,26 @@ struct ProfileThoughtsSectionView: View {
                 ThoughtView(
                     thought: thought,
                     showMoreMenu: canManageThought,
+                    onTogglePin: canManageThought ? {
+                        viewModel.togglePin(for: thought, username: profileUsername)
+                    } : nil,
                     onDelete: {
                         let email = authViewModel.userSession?.email ?? ""
+                        let wasPinned = thought.pinned
                         viewModel.removeThoughtLocally(postId: thought.postId, username: profileUsername)
                         authViewModel.currentUser?.thoughts = max(0, (authViewModel.currentUser?.thoughts ?? 1) - 1)
                         Task {
                             _ = await ThoughtActionService.shared.deletePost(
                                 postId: thought.postId,
                                 createdBy: thought.createdBy,
-                                currentUserEmail: email
+                                currentUserEmail: email,
+                                isPinned: wasPinned
                             )
                         }
                     }
                 )
                 .onAppear {
-                    let prefetchThreshold = max(0, viewModel.thoughts.count - 3)
+                    let prefetchThreshold = max(0, viewModel.displayThoughts.count - 3)
                     if index >= prefetchThreshold && viewModel.hasMore {
                         Task {
                             await viewModel.fetchThoughts(for: profileUsername, currentUserName: currentLoggedUser)
@@ -69,7 +74,7 @@ struct ProfileThoughtsSectionView: View {
             }
         }
         .onAppear {
-            // Initial fetch
+            viewModel.clearUnpinnedUndoWindow(for: profileUsername)
             if viewModel.thoughts.isEmpty {
                 Task {
                     await viewModel.fetchThoughts(for: profileUsername, currentUserName: currentLoggedUser)

@@ -345,10 +345,9 @@ struct ProfileBasicView: View {
             }
             .task {
                 // Only fetch if we are NOT the current user
-                if !isCurrentUser {
-                    await loadInitial()
-                    //await loadUserProfile()
-                }
+                if !isCurrentUser, isNavigated, !username.isEmpty, viewModel.currentUser != nil {
+                       await loadInitial()
+                   }
             }
             .onReceive(NotificationCenter.default.publisher(for: .userFollowInfoUpdated)) { notification in
                 guard let userInfo = notification.userInfo,
@@ -861,6 +860,10 @@ struct ProfileBasicView: View {
     
     /// Checks cache first; if missing, fetches from network.
     func loadInitial() async {
+        guard !username.isEmpty else {
+            isLoading = false
+            return
+        }
         // 1. Check if data exists in Cache
         if let cachedData = ProfileCache.shared.get(username: username) {
             //print("🟢 [ProfileBasicView] Cache HIT for \(username)")
@@ -879,6 +882,10 @@ struct ProfileBasicView: View {
     }
     
     func loadUserProfile() async {
+        guard !username.isEmpty else {
+            await MainActor.run { isLoading = false }
+            return
+        }
         isLoading = true
         do {
             // Fetch the profile struct (DB + Firestore)

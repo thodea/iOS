@@ -9,6 +9,10 @@ import FirebaseFirestore
 
 // Add this function inside your View or a separate Service file
 func fetchProfile(targetUsername: String, currentUsername: String?) async throws -> ProfileInfo {
+    guard !targetUsername.isEmpty,
+          targetUsername.rangeOfCharacter(from: CharacterSet(charactersIn: ".#$[]")) == nil else {
+        throw NSError(domain: "ProfileError", code: -1, userInfo: [NSLocalizedDescriptionKey: "Invalid username"])
+    }
     // 1. Setup References (Assuming you have Firebase configured)
     let db = Database.database().reference()
     let fdb = Firestore.firestore()

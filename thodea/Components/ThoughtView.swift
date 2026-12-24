@@ -17,6 +17,7 @@ struct ThoughtView: View {
     
     let thought: Thought
     var showMoreMenu: Bool = false
+    var onTogglePin: (() -> Void)? = nil
     var onDelete: (() -> Void)? = nil
 
     @State private var isHeartTapped = false
@@ -31,9 +32,15 @@ struct ThoughtView: View {
     @State private var copyFeedbackID = UUID()
     @State private var showDeleteConfirmation = false
 
-    init(thought: Thought, showMoreMenu: Bool = false, onDelete: (() -> Void)? = nil) {
+    init(
+        thought: Thought,
+        showMoreMenu: Bool = false,
+        onTogglePin: (() -> Void)? = nil,
+        onDelete: (() -> Void)? = nil
+    ) {
         self.thought = thought
         self.showMoreMenu = showMoreMenu
+        self.onTogglePin = onTogglePin
         self.onDelete = onDelete
         _isHeartTapped = State(initialValue: thought.loved)
         _localClickCount = State(initialValue: thought.clickCount ?? 0)
@@ -133,7 +140,7 @@ struct ThoughtView: View {
                             .font(.system(size: 13, weight: .regular))
                             .foregroundColor(isLinkCopied ? .green : Color(red: 156 / 255, green: 163 / 255, blue: 175 / 255))
                             .frame(width: 24, height: 24, alignment: .trailing)
-                            .offset(x: 2)
+                            .offset(x: 2, y: isLinkCopied ? -1 : -1)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -141,6 +148,17 @@ struct ThoughtView: View {
 
                     if showMoreMenu {
                         Menu {
+                            if let onTogglePin {
+                                Button {
+                                    onTogglePin()
+                                } label: {
+                                    Label(
+                                        thought.pinned ? "Unpin" : "Pin",
+                                        systemImage: thought.pinned ? "pin.slash" : "pin"
+                                    )
+                                }
+                            }
+
                             Button(role: .destructive) {
                                 showDeleteConfirmation = true
                             } label: {
@@ -352,9 +370,16 @@ struct ThoughtView: View {
             
                 Spacer()
 
-                if thought.createdAt != nil {
-                    Text("\(timeAgo)")
-                        .italic()
+                HStack(spacing: 4) {
+                    if thought.pinned {
+                        Image(systemName: "pin.fill")
+                            .font(.system(size: 11))
+                            .foregroundColor(.gray)
+                    }
+                    if thought.createdAt != nil {
+                        Text("\(timeAgo)")
+                            .italic()
+                    }
                 }
             }
             .font(.system(size: 14))

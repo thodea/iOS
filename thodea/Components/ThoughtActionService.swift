@@ -104,7 +104,8 @@ class ThoughtActionService {
     func deletePost(
         postId: Int,
         createdBy: String,
-        currentUserEmail: String
+        currentUserEmail: String,
+        isPinned: Bool = false
     ) async -> Bool {
         let postIdStr = String(postId)
 
@@ -121,10 +122,15 @@ class ThoughtActionService {
                 try await deleteMongoDBPost(postId: postId, email: currentUserEmail, token: token)
             }
 
-            // 3. Firestore: Delete user/{username}/thoughts/{postId}
+            // 3. Firestore: Delete thought doc (and clear pinnedPostId if it was pinned)
             try await fdb.collection("user").document(createdBy)
                 .collection("thoughts").document(postIdStr)
                 .delete()
+
+            if isPinned {
+                try await fdb.collection("user").document(createdBy)
+                    .updateData(["pinnedPostId": FieldValue.delete()])
+            }
 
             return true
         } catch {

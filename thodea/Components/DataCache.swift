@@ -149,6 +149,7 @@ class ThoughtsCache: ObservableObject {
         let thoughts: [Thought]
         let lastDocument: DocumentSnapshot?
         let hasMore: Bool
+        var pinnedThought: Thought? = nil
     }
     
     // Keyed by the profile's username
@@ -158,9 +159,20 @@ class ThoughtsCache: ObservableObject {
         return storage[username]
     }
     
-    func save(username: String, thoughts: [Thought], lastDoc: DocumentSnapshot?, hasMore: Bool) {
-        storage[username] = CachedThoughtsData(thoughts: thoughts, lastDocument: lastDoc, hasMore: hasMore)
-    }
+    func save(
+            username: String,
+            thoughts: [Thought],
+            lastDoc: DocumentSnapshot?,
+            hasMore: Bool,
+            pinnedThought: Thought? = nil
+        ) {
+            storage[username] = CachedThoughtsData(
+                thoughts: thoughts,
+                lastDocument: lastDoc,
+                hasMore: hasMore,
+                pinnedThought: pinnedThought
+            )
+        }
     
     func invalidate(username: String) {
         storage.removeValue(forKey: username)

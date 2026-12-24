@@ -397,20 +397,26 @@ class AuthViewModel: ObservableObject {
             }
         }
 
-    
     func signOut() {
         do {
             // NEED to make nil all items as they are cached... like all of user variables
             removeUserListener()
             try Auth.auth().signOut()
-            self.userSession = nil
-            self.profileImageData = nil
-            self.profileImageExtension = nil
-            self.profileMiniImageData = nil
-            self.currentUser = nil
-            self.userExistsInFirestore = nil
-            self.layerOneLoaded = false
-            print("✅ Signed out successfully")
+            let resetState = {
+                self.userSession = nil
+                self.profileImageData = nil
+                self.profileImageExtension = nil
+                self.profileMiniImageData = nil
+                self.currentUser = nil
+                self.userExistsInFirestore = nil
+                self.layerOneLoaded = false
+                print("✅ Signed out successfully")
+            }
+            if Thread.isMainThread {
+                resetState()
+            } else {
+                DispatchQueue.main.async(execute: resetState)
+            }
         } catch {
             print("❌ Error signing out:", error.localizedDescription)
         }

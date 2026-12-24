@@ -34,6 +34,7 @@ struct Thought: Identifiable {
     var firstUrl: String?
     var profileDeleted: Bool?
     var assetAspect: CGFloat? = nil
+    var pinned: Bool = false
 }
 
 struct User: Hashable, Codable {

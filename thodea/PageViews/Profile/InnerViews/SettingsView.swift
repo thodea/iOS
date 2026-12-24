@@ -179,13 +179,11 @@ struct SettingsView: View {
                             switch action {
                             case .logout:
                                 authViewModel.signOut()
-                                presentationMode.wrappedValue.dismiss()
                                 print("LOG OUT confirmed")
                             case .delete:
                                 Task {
                                     isDeleting = true // Start loading state
                                     await authViewModel.deleteAccount()
-                                    presentationMode.wrappedValue.dismiss()
                                     isDeleting = false // End loading state
                                     print("DELETE confirmed")
                                 }
