@@ -6,7 +6,13 @@ struct Footer: View {
     var body: some View {
         HStack {
             // Post button
-            Button(action: { selectedNavItem = "post" }) {
+            Button(action: {
+                if selectedNavItem == "post" {
+                    NotificationCenter.default.post(name: .focusPostInput, object: nil)
+                } else {
+                    selectedNavItem = "post"
+                }
+            }) {
                 HStack {
                     PostIcon(selected: selectedNavItem == "post")
                         .frame(width: 55, height: 55) // Make sure the icon is small enough
@@ -51,7 +57,13 @@ struct Footer: View {
             }
             Spacer()
             // Profile button
-            Button(action: { selectedNavItem = "profile" }) {
+            Button(action: {
+                if selectedNavItem == "profile" {
+                    NotificationCenter.default.post(name: .openProfileChats, object: nil)
+                } else {
+                    selectedNavItem = "profile"
+                }
+            }) {
                 HStack {
                     ProfileIcon(selected: selectedNavItem == "profile")
                         .frame(width: 55, height: 55) // Make sure the icon is small enough

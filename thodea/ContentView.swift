@@ -83,6 +83,9 @@ struct ContentView: View {
             }
         }
         .onChange(of: selectedNavItem) { oldValue, newValue in
+            if oldValue != newValue && newValue != "post" {
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            }
             if (oldValue == "profile" && newValue != "profile") ||
                (newValue == "profile" && oldValue != "profile") {
                 NotificationCenter.default.post(name: Notification.Name("resetProfileScroll"), object: nil)

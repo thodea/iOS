@@ -12,6 +12,7 @@ import PhotosUI
 import FirebaseAuth
 import FirebaseFirestore
 import FirebaseDatabase
+import Kingfisher
 
 struct PostView: View {
     @Environment(\.colorScheme) var colorScheme
@@ -26,7 +27,11 @@ struct PostView: View {
     @State private var image: UIImage? = nil
     @State private var videoURL: URL? = nil
     @State private var videoThumb: UIImage? = nil
-    @State private var dropDownUsers: [User] = [] // Replace `User` with your model
+    @State private var dropDownUsers: [ProfileUserInfo] = []
+    @State private var activeMentionRange: Range<String.Index>? = nil
+    @State private var mentionSearchTask: Task<Void, Never>? = nil
+    @State private var isApplyingMention: Bool = false
+    @State private var focusTrigger: UUID? = nil
     @State private var selectedOption: Int? = nil
     @State private var isLengthExceeded: Bool = false
     @State private var selectedItem: PhotosPickerItem? = nil
@@ -56,6 +61,7 @@ struct PostView: View {
                     Spacer()
 
                     Button(action: {
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                         selectedNavItem = "feed"
                     }) {
                         BarIcon()
@@ -64,8 +70,24 @@ struct PostView: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 20)
 
-                MultilineTextField("Thought", text: $message)
-                                   .padding(.top, 8)
+                MultilineTextField("Thought", text: $message, focusTrigger: focusTrigger)
+                .padding(.top, 8)
+                .onChange(of: message) { oldValue, newValue in
+                    handleMessageChange(oldValue: oldValue, newValue: newValue)
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .focusPostInput)) { _ in
+                    focusTrigger = UUID()
+                }
+                .onChange(of: selectedNavItem) { _, newValue in
+                    if newValue != "post" {
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    }
+                }
+
+                if !dropDownUsers.isEmpty {
+                    mentionDropdownView
+                        .padding(.top, -4) // Sits flush under the blue input border
+                }
 
                 VStack {
                     HStack {
@@ -193,6 +215,9 @@ struct PostView: View {
     // MARK: - Composer Reset Helpers
 
     private func resetComposer() {
+        mentionSearchTask?.cancel()
+        dropDownUsers = []
+        activeMentionRange = nil
         message = ""
         clearMedia()
     }
@@ -205,6 +230,205 @@ struct PostView: View {
         player = nil
         videoAspectRatio = 16 / 9
         videoDimensions = nil
+    }
+    
+    // MARK: - @Mention Autocomplete (Next.js Parity)
+
+    private var mentionDropdownView: some View {
+        let rowHeight: CGFloat = 58
+        let visibleRows = min(dropDownUsers.count, 5)
+
+        return ScrollView(showsIndicators: true) {
+            LazyVStack(spacing: 0) {
+                ForEach(dropDownUsers) { user in
+                    Button {
+                        populateUserName(user.username)
+                    } label: {
+                        HStack(spacing: 12) {
+                            if let urlStr = user.imageURL, let url = URL(string: urlStr) {
+                                KFImage(url)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 48, height: 48)
+                                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                            } else {
+                                Image(systemName: "person.circle")
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 48, height: 48)
+                                    .foregroundColor(Color(red: 156/255, green: 163/255, blue: 175/255))
+                            }
+
+                            Text(user.username)
+                                .font(.system(size: 18))
+                                .foregroundColor(Color(red: 229/255, green: 231/255, blue: 235/255))
+                                .lineLimit(1)
+
+                            Spacer()
+                        }
+                        .padding(.horizontal, 8)
+                        .frame(height: rowHeight)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .overlay(alignment: .bottom) {
+                        Rectangle()
+                            .fill(Color(red: 31/255, green: 41/255, blue: 55/255))
+                            .frame(height: 1)
+                    }
+                }
+            }
+        }
+        .frame(height: CGFloat(visibleRows) * rowHeight)
+        .background(Color(red: 17/255, green: 24/255, blue: 39/255))
+        .overlay(
+            Rectangle()
+                .stroke(Color(red: 3/255, green: 7/255, blue: 18/255), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.4), radius: 4, x: 0, y: 2)
+    }
+
+    private func handleMessageChange(oldValue: String, newValue: String) {
+        if isApplyingMention {
+            isApplyingMention = false
+            return
+        }
+
+        mentionSearchTask?.cancel()
+
+        guard let match = findActiveMention(oldValue: oldValue, newValue: newValue) else {
+            activeMentionRange = nil
+            dropDownUsers = []
+            return
+        }
+
+        activeMentionRange = match.range
+
+        // Exclude any other @mentions already in the message (matches Next.js encounteredPrefix logic)
+        var encounteredActive = false
+        var excluded = Set<String>()
+        for word in newValue.components(separatedBy: .whitespacesAndNewlines) where word.hasPrefix("@") {
+            let name = String(word.dropFirst()).lowercased()
+            guard !name.isEmpty else { continue }
+            if !encounteredActive && name == match.prefix {
+                encounteredActive = true
+            } else {
+                excluded.insert(name)
+            }
+        }
+
+        let prefix = match.prefix
+        let excludedUsers = excluded
+        mentionSearchTask = Task {
+            try? await Task.sleep(nanoseconds: 120_000_000)
+            guard !Task.isCancelled else { return }
+            await fetchMentionUsers(prefix: prefix, excluded: excludedUsers)
+        }
+    }
+
+    private func findActiveMention(oldValue: String, newValue: String) -> (range: Range<String.Index>, prefix: String)? {
+        guard oldValue != newValue, !newValue.isEmpty else { return nil }
+
+        // Locate edited position via common prefix & suffix
+        var prefixIdx = newValue.startIndex
+        var oldPrefixIdx = oldValue.startIndex
+        while prefixIdx < newValue.endIndex,
+              oldPrefixIdx < oldValue.endIndex,
+              newValue[prefixIdx] == oldValue[oldPrefixIdx] {
+            prefixIdx = newValue.index(after: prefixIdx)
+            oldPrefixIdx = oldValue.index(after: oldPrefixIdx)
+        }
+
+        var suffixCount = 0
+        var newRev = newValue.endIndex
+        var oldRev = oldValue.endIndex
+        while newRev > prefixIdx, oldRev > oldPrefixIdx {
+            let prevNew = newValue.index(before: newRev)
+            let prevOld = oldValue.index(before: oldRev)
+            if newValue[prevNew] == oldValue[prevOld] {
+                newRev = prevNew
+                oldRev = prevOld
+                suffixCount += 1
+            } else {
+                break
+            }
+        }
+
+        let editIndex = newValue.index(newValue.endIndex, offsetBy: -suffixCount)
+        var wordStart = editIndex
+        while wordStart > newValue.startIndex {
+            let prev = newValue.index(before: wordStart)
+            if newValue[prev].isWhitespace || newValue[prev].isNewline { break }
+            wordStart = prev
+        }
+
+        var wordEnd = editIndex
+        while wordEnd < newValue.endIndex {
+            if newValue[wordEnd].isWhitespace || newValue[wordEnd].isNewline { break }
+            wordEnd = newValue.index(after: wordEnd)
+        }
+
+        let word = String(newValue[wordStart..<wordEnd])
+        guard word.hasPrefix("@"), word.count > 1 else { return nil }
+        let afterAt = String(word.dropFirst())
+        guard afterAt.range(of: "^[a-zA-Z0-9]+$", options: .regularExpression) != nil else { return nil }
+
+        return (wordStart..<wordEnd, afterAt.lowercased())
+    }
+
+    private func fetchMentionUsers(prefix: String, excluded: Set<String>) async {
+        do {
+            let fetchLimit = min(20 + excluded.count, 30)
+            let snapshot = try await Firestore.firestore()
+                .collection("user")
+                .whereField("username", isGreaterThanOrEqualTo: prefix)
+                .order(by: "username", descending: false)
+                .limit(to: fetchLimit)
+                .getDocuments()
+
+            guard !Task.isCancelled else { return }
+
+            let results: [ProfileUserInfo] = snapshot.documents.compactMap { doc in
+                let data = doc.data()
+                let uname = (data["username"] as? String) ?? doc.documentID
+                guard !excluded.contains(uname.lowercased()) else { return nil }
+                return ProfileUserInfo(
+                    username: uname,
+                    imageURL: data["profileMiniUrl"] as? String,
+                    deleted: data["deleted"] as? Bool,
+                    followers: nil,
+                    thoughts: nil,
+                    followedAt: nil
+                )
+            }
+
+            let capped = Array(results.prefix(20))
+            await MainActor.run {
+                self.dropDownUsers = capped
+            }
+        } catch {
+            print("Failed to fetch mention users: \(error.localizedDescription)")
+        }
+    }
+
+    private func populateUserName(_ username: String) {
+        guard let range = activeMentionRange else { return }
+        let hasTrailingSpace = range.upperBound < message.endIndex && message[range.upperBound] == " "
+        let replacement = hasTrailingSpace ? "@\(username)" : "@\(username) "
+
+        var updated = message
+        updated.replaceSubrange(range, with: replacement)
+
+        guard updated.count <= 750 else {
+            dropDownUsers = []
+            activeMentionRange = nil
+            return
+        }
+
+        isApplyingMention = true
+        message = updated
+        activeMentionRange = nil
+        dropDownUsers = []
     }
 
     // MARK: - Post Flow (Next.js post.ts + /api/mdb Parity)

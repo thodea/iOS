@@ -55,6 +55,7 @@ struct ProfileBasicView: View {
     
     @State private var activeChatId: String? = nil
     @State private var isNavigatingToChat: Bool = false
+    @State private var isNavigatingToChatsList: Bool = false
     @State private var isStartingChat: Bool = false
     
     private static let profileTabs = ["thoughts", "photos", "videos", "loved", "mentioned"]
@@ -63,6 +64,7 @@ struct ProfileBasicView: View {
     @State private var profileHeaderHeight: CGFloat = 0
     @State private var horizontalScrollID: String? = "thoughts"
     @State private var scrollCoordinator = ProfileScrollCoordinator(tabs: ProfileBasicView.profileTabs)
+    @State private var isTopProfileScreen: Bool = true
     
     init(username: String, isNavigated: Bool) {
         self.username = username
@@ -88,7 +90,7 @@ struct ProfileBasicView: View {
                 Image(systemName: "envelope")
                     .resizable()
                     .scaledToFit()
-                    .frame(height: 18)
+                    .frame(height: 14.4)
                     .foregroundColor(Color(red: 156 / 255, green: 163 / 255, blue: 175 / 255))
                     .padding(.trailing, 0)
             }
@@ -109,9 +111,9 @@ struct ProfileBasicView: View {
                             blue: 7 / 255
                         )
                     )
-                    .frame(width: 10, height: 10)
+                    .frame(width: 8, height: 8)
                     .shadow(color: .black.opacity(0.4), radius: 1.5, x: 0, y: 1)
-                    .offset(x: 3, y: -1.5)
+                    .offset(x: 2.5, y: 1.5)
                     .transition(.scale.combined(with: .opacity))
             }
         }
@@ -211,6 +213,7 @@ struct ProfileBasicView: View {
                         VStack {
                             NavigationLink(destination: SettingsView()) {
                                 SettingsSVG()
+                                    .scaleEffect(0.8, anchor: .leading)
                                     .font(.headline)
                                     .frame(maxWidth: 50, alignment: .leading)
                                     .compositingGroup()
@@ -226,7 +229,7 @@ struct ProfileBasicView: View {
                     .frame(maxWidth: .infinity, maxHeight: 30, alignment: .leading)
                     .padding(.horizontal, 16)
                     .padding(.top, 16)
-                    .padding(.bottom, 2)
+                    .padding(.bottom, 6)
                     .background(Color(red: 17/255, green: 24/255, blue: 39/255))
                     .zIndex(1)
                 }
@@ -254,6 +257,12 @@ struct ProfileBasicView: View {
                                 }
                             }
                             .scrollTargetLayout()
+                            .background {
+                                HorizontalPopGestureBridge(
+                                    shouldAllowPop: !isTopProfileScreen || !isNavigated || selectedTab == "thoughts",
+                                    shouldRequirePopFailure: isTopProfileScreen && isNavigated && selectedTab == "thoughts"
+                                )
+                            }
                         }
                         .scrollTargetBehavior(.paging)
                         .scrollPosition(id: $horizontalScrollID)
@@ -361,6 +370,16 @@ struct ProfileBasicView: View {
                         self.fetchedUser = freshData.info
                     }
                 }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .openProfileChats)) { _ in
+                guard isCurrentUser, !isNavigated, isTopProfileScreen else { return }
+                if viewModel.currentUser?.newChat == true {
+                    viewModel.clearNewChatNotification()
+                }
+                isNavigatingToChatsList = true
+            }
+            .navigationDestination(isPresented: $isNavigatingToChatsList) {
+                ChatsView()
             }
             .onReceive(NotificationCenter.default.publisher(for: Notification.Name("resetProfileScroll"))) { _ in
                             resetScrollToTop()
@@ -605,7 +624,7 @@ struct ProfileBasicView: View {
                                 Image(systemName: "paperplane.fill")
                                     .foregroundColor(Color(red: 156 / 255, green: 163 / 255, blue: 175 / 255))
                                     .font(.title2)
-                                    .scaleEffect(0.8)
+                                    .scaleEffect(0.64)
                                     .frame(maxWidth: 50, alignment: .trailing)
                             }
                             .disabled(isStartingChat)
@@ -614,11 +633,15 @@ struct ProfileBasicView: View {
                 }
             }
             .onAppear {
+                isTopProfileScreen = true
                 // Matches your Next.js useEffect mounting lifecycle conditions
                 if isCurrentUser && !isNavigated {
                     viewModel.listenToCurrentUser()
                     resetScrollToTop()
                 }
+            }
+            .onDisappear {
+                isTopProfileScreen = false
             }
         }
         .navigationDestination(isPresented: $isNavigatingToChat) {
@@ -838,6 +861,10 @@ struct ProfileBasicView: View {
     private func switchTab(by delta: Int) {
         guard let currentIndex = Self.profileTabs.firstIndex(of: selectedTab) else { return }
         let nextIndex = currentIndex + delta
+        if nextIndex < 0 && isNavigated {
+            presentationMode.wrappedValue.dismiss()
+            return
+        }
         guard Self.profileTabs.indices.contains(nextIndex) else { return }
         selectedTab = Self.profileTabs[nextIndex]
     }
@@ -1619,5 +1646,73 @@ private struct AtIconShape: Shape {
             clockwise: true
         )
         return p.applying(CGAffineTransform(scaleX: rect.width / 24, y: rect.height / 24))
+    }
+}
+
+private struct HorizontalPopGestureBridge: UIViewRepresentable {
+    let shouldAllowPop: Bool
+    let shouldRequirePopFailure: Bool
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView(frame: .zero)
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        let allowPop = shouldAllowPop
+        let requireFailure = shouldRequirePopFailure
+        Task { @MainActor in
+            guard let nav = uiView.enclosingNavigationController() else { return }
+            context.coordinator.navController = nav
+            nav.interactivePopGestureRecognizer?.isEnabled = allowPop
+
+            if requireFailure,
+               !context.coordinator.didAttachFailureRequirement,
+               let scrollView = uiView.enclosingScrollView(),
+               let popGesture = nav.interactivePopGestureRecognizer {
+                scrollView.panGestureRecognizer.require(toFail: popGesture)
+                context.coordinator.didAttachFailureRequirement = true
+            }
+        }
+    }
+
+    static func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) {
+        coordinator.navController?.interactivePopGestureRecognizer?.isEnabled = true
+    }
+
+    final class Coordinator {
+        weak var navController: UINavigationController?
+        var didAttachFailureRequirement = false
+    }
+}
+
+private extension UIView {
+    func enclosingScrollView() -> UIScrollView? {
+        var current = superview
+        while let view = current {
+            if let scrollView = view as? UIScrollView {
+                return scrollView
+            }
+            current = view.superview
+        }
+        return nil
+    }
+
+    func enclosingNavigationController() -> UINavigationController? {
+        var responder: UIResponder? = self
+        while let next = responder?.next {
+            if let nav = next as? UINavigationController {
+                return nav
+            }
+            if let vc = next as? UIViewController, let nav = vc.navigationController {
+                return nav
+            }
+            responder = next
+        }
+        return nil
     }
 }
