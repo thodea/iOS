@@ -37,6 +37,9 @@ struct PostView: View {
     @State private var selectedItem: PhotosPickerItem? = nil
     @State private var videoAspectRatio: CGFloat = 16 / 9
     @State private var videoDimensions: (width: Int, height: Int)? = nil
+    @State private var videoDuration: Double = 0
+    @State private var isVideoMuted: Bool = true
+    @State private var isVideoPaused: Bool = false
     @State private var player: AVPlayer? = nil
 
     var body: some View {
@@ -80,7 +83,10 @@ struct PostView: View {
                 }
                 .onChange(of: selectedNavItem) { _, newValue in
                     if newValue != "post" {
+                        player?.pause()
                         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    } else if !isVideoPaused {
+                        player?.play()
                     }
                 }
 
@@ -176,23 +182,25 @@ struct PostView: View {
                         }
 
                         if let player = player {
-                            VideoPlayer(player: player)
-                                .aspectRatio(videoAspectRatio, contentMode: .fit)
-                                .frame(maxWidth: .infinity)
-                                .cornerRadius(10)
-                                .disabled(true)
+                            PostVideoPreview(
+                                player: player,
+                                aspectRatio: videoAspectRatio,
+                                initialDuration: videoDuration,
+                                isMuted: $isVideoMuted,
+                                isPaused: $isVideoPaused
+                            )
                         }
 
                         Button(action: clearMedia) {
                             Image(systemName: "xmark.circle.fill")
                                 .foregroundStyle(.white, .gray)
                                 .background(Circle().fill(Color.black))
-                                .font(.system(size: 24))
+                                .font(.system(size: 22))
                         }
                         .disabled(postIsUploading)
-                        .padding(8)
+                        .offset(x: 8, y: -8)
                     }
-                    .padding(.vertical, 8)
+                    .padding(.vertical, 10)
                 }
 
                 Spacer()
@@ -230,6 +238,9 @@ struct PostView: View {
         player = nil
         videoAspectRatio = 16 / 9
         videoDimensions = nil
+        videoDuration = 0
+        isVideoMuted = true
+        isVideoPaused = false
     }
     
     // MARK: - @Mention Autocomplete (Next.js Parity)
@@ -793,11 +804,19 @@ struct PostView: View {
 
             await MainActor.run {
                 self.player?.pause()
+                let item = AVPlayerItem(url: url)
+                let newPlayer = AVPlayer(playerItem: item)
+                newPlayer.isMuted = true
+                newPlayer.actionAtItemEnd = .none
+
                 self.videoAspectRatio = calculatedRatio
                 self.videoDimensions = dims
+                self.videoDuration = seconds
+                self.isVideoMuted = true
+                self.isVideoPaused = false
                 self.videoURL = url
                 self.image = nil
-                self.player = AVPlayer(url: url)
+                self.player = newPlayer
             }
         } catch {
             print("Failed to load video duration: \(error)")
@@ -872,5 +891,263 @@ struct AssetSVGView: View {
         .border(Color(red: 59/255, green: 130/255, blue: 246/255), width: 2.5)
         .frame(width: 27, height: 20)
         .cornerRadius(2)
+    }
+}
+
+private struct PostVideoPreview: View {
+    let player: AVPlayer
+    let aspectRatio: CGFloat
+    let initialDuration: Double
+    @Binding var isMuted: Bool
+    @Binding var isPaused: Bool
+
+    @StateObject private var progress: PlaybackProgress
+    @State private var showFullScreen = false
+
+    init(
+        player: AVPlayer,
+        aspectRatio: CGFloat,
+        initialDuration: Double,
+        isMuted: Binding<Bool>,
+        isPaused: Binding<Bool>
+    ) {
+        self.player = player
+        self.aspectRatio = aspectRatio
+        self.initialDuration = initialDuration
+        self._isMuted = isMuted
+        self._isPaused = isPaused
+        _progress = StateObject(wrappedValue: PlaybackProgress(player: player))
+    }
+
+    private var effectiveDuration: Double {
+        progress.duration > 0 ? progress.duration : max(initialDuration, 0.1)
+    }
+
+    private var containerHeight: CGFloat {
+        let availableWidth = max(220, UIScreen.main.bounds.width - 40)
+        let naturalHeight = availableWidth / max(aspectRatio, 0.4)
+        return min(max(220, naturalHeight), 420)
+    }
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Color.black
+
+            PlayerLayerRepresentable(player: player, gravity: .resizeAspect)
+                .allowsHitTesting(false)
+
+            // Tap video area to play/pause
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    togglePlayback()
+                }
+
+            // Bottom timeline + controls overlay (matches Next.js preview)
+            VStack(spacing: 4) {
+                HStack(spacing: 12) {
+                    Button(action: togglePlayback) {
+                        Image(systemName: isPaused ? "play.fill" : "pause.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(.white)
+                            .frame(width: 24, height: 24)
+                    }
+                    .buttonStyle(.plain)
+
+                    Text("\(formatTime(progress.current)) / \(formatTime(effectiveDuration))")
+                        .font(.caption.monospacedDigit())
+                        .foregroundColor(.white)
+
+                    Spacer()
+
+                    Button(action: { isMuted.toggle() }) {
+                        Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(.white)
+                            .frame(width: 28, height: 28)
+                    }
+                    .buttonStyle(.plain)
+
+                    Button(action: { showFullScreen = true }) {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(.white)
+                            .frame(width: 28, height: 28)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Slider(
+                    value: $progress.current,
+                    in: 0...max(effectiveDuration, 0.1),
+                    onEditingChanged: { scrubbing in
+                        progress.isScrubbing = scrubbing
+                        if !scrubbing {
+                            progress.seek(to: progress.current)
+                        }
+                    }
+                )
+                .controlSize(.mini)
+                .tint(.white)
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 20)
+            .padding(.bottom, 8)
+            .background(
+                LinearGradient(
+                    colors: [.clear, .black.opacity(0.75)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: containerHeight)
+        .cornerRadius(10)
+        .clipped()
+        .onAppear {
+            applyAudioState()
+            if !isPaused {
+                player.play()
+            }
+        }
+        .onChange(of: isMuted) { _, _ in
+            applyAudioState()
+        }
+        .onChange(of: progress.current) { _, newValue in
+            if progress.isScrubbing {
+                progress.seek(to: newValue)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime, object: player.currentItem)) { _ in
+            player.seek(to: .zero)
+            if !isPaused {
+                player.play()
+            }
+        }
+        .fullScreenCover(isPresented: $showFullScreen) {
+            PostFullScreenVideoView(
+                player: player,
+                progress: progress,
+                effectiveDuration: effectiveDuration,
+                isMuted: $isMuted,
+                isPaused: $isPaused
+            )
+        }
+    }
+
+    private func togglePlayback() {
+        if isPaused {
+            player.play()
+            isPaused = false
+        } else {
+            player.pause()
+            isPaused = true
+        }
+    }
+
+    private func applyAudioState() {
+        player.isMuted = isMuted
+        try? AVAudioSession.sharedInstance().setCategory(isMuted ? .ambient : .playback, mode: .moviePlayback)
+        if !isMuted {
+            try? AVAudioSession.sharedInstance().setActive(true)
+        }
+    }
+
+    private func formatTime(_ t: Double) -> String {
+        guard t.isFinite, t >= 0 else { return "0:00" }
+        return String(format: "%d:%02d", Int(t) / 60, Int(t) % 60)
+    }
+}
+
+private struct PostFullScreenVideoView: View {
+    let player: AVPlayer
+    @ObservedObject var progress: PlaybackProgress
+    let effectiveDuration: Double
+    @Binding var isMuted: Bool
+    @Binding var isPaused: Bool
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+                .onTapGesture { togglePlayback() }
+
+            PlayerLayerRepresentable(player: player, gravity: .resizeAspect)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+
+            if isPaused {
+                Button(action: togglePlayback) {
+                    Image(systemName: "play.circle.fill")
+                        .font(.system(size: 72))
+                        .foregroundColor(.white.opacity(0.9))
+                }
+            }
+
+            VStack {
+                HStack {
+                    Button { dismiss() } label: { icon("arrow.down.right.and.arrow.up.left") }
+                    Spacer()
+                    Button { isMuted.toggle() } label: {
+                        icon(isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    }
+                }
+                .padding(.top, 5)
+                Spacer()
+                VStack(spacing: 4) {
+                    Slider(
+                        value: $progress.current,
+                        in: 0...max(effectiveDuration, 0.1),
+                        onEditingChanged: { scrubbing in
+                            progress.isScrubbing = scrubbing
+                            if !scrubbing {
+                                progress.seek(to: progress.current)
+                            }
+                        }
+                    )
+                    .tint(.white)
+
+                    HStack {
+                        Button(action: togglePlayback) {
+                            Image(systemName: isPaused ? "play.fill" : "pause.fill")
+                                .font(.system(size: 18))
+                                .frame(width: 32, height: 32)
+                        }
+                        Text(formatTime(progress.current))
+                        Spacer()
+                        Text(formatTime(effectiveDuration))
+                    }
+                    .font(.caption.monospacedDigit())
+                    .foregroundColor(.white)
+                }
+            }
+            .padding()
+        }
+        .gesture(DragGesture().onEnded { if $0.translation.height > 120 { dismiss() } })
+    }
+
+    private func togglePlayback() {
+        if isPaused {
+            player.play()
+            isPaused = false
+        } else {
+            player.pause()
+            isPaused = true
+        }
+    }
+
+    private func icon(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 18, weight: .semibold))
+            .foregroundColor(.white)
+            .frame(width: 40, height: 40)
+            .background(Color.black.opacity(0.6), in: Circle())
+            .overlay(Circle().strokeBorder(Color.white.opacity(0.2), lineWidth: 1))
+    }
+
+    private func formatTime(_ t: Double) -> String {
+        guard t.isFinite, t >= 0 else { return "0:00" }
+        return String(format: "%d:%02d", Int(t) / 60, Int(t) % 60)
     }
 }

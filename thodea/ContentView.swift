@@ -86,6 +86,9 @@ struct ContentView: View {
             if oldValue != newValue && newValue != "post" {
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             }
+            if newValue == "profile" {
+                NotificationCenter.default.post(name: .recheckProcessingVideos, object: nil)
+            }
             if (oldValue == "profile" && newValue != "profile") ||
                (newValue == "profile" && oldValue != "profile") {
                 NotificationCenter.default.post(name: Notification.Name("resetProfileScroll"), object: nil)

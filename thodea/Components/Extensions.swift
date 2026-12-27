@@ -304,4 +304,5 @@ extension Notification.Name {
     static let thoughtCreated = Notification.Name("thoughtCreated")
     static let focusPostInput = Notification.Name("focusPostInput")
     static let openProfileChats = Notification.Name("openProfileChats")
+    static let recheckProcessingVideos = Notification.Name("recheckProcessingVideos")
 }

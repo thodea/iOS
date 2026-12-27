@@ -86,6 +86,17 @@ final class FeedVideoModel: ObservableObject {
         isProcessing = false; hasStartedPlaying = false; isBuffering = false
         userPaused = false
     }
+    
+    func recheckIfProcessing() {
+        guard isProcessing else { return }
+        pollTask?.cancel()
+        pollTask = nil
+        isProcessing = false
+        asset = nil
+        URLCache.shared.removeCachedResponse(for: URLRequest(url: url))
+        prepare()
+        if wantsPlay { setPlaying(true) }
+    }
 
     private func buildPlayer() {
         guard !isProcessing else { return }
@@ -126,11 +137,21 @@ final class FeedVideoModel: ObservableObject {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
                 guard let self, !Task.isCancelled else { return }
-                var req = URLRequest(url: self.url)
-                req.httpMethod = "HEAD"
+
+                var req = URLRequest(
+                    url: self.url,
+                    cachePolicy: .reloadIgnoringLocalAndRemoteCacheData,
+                    timeoutInterval: 10
+                )
+                req.httpMethod = "GET"
                 Self.headers.forEach { req.setValue($1, forHTTPHeaderField: $0) }
-                if let (_, resp) = try? await URLSession.shared.data(for: req),
-                   let code = (resp as? HTTPURLResponse)?.statusCode, (200...299).contains(code) {
+
+                if let (data, resp) = try? await URLSession.shared.data(for: req),
+                   let code = (resp as? HTTPURLResponse)?.statusCode, (200...299).contains(code),
+                   let manifest = String(data: data, encoding: .utf8),
+                   manifest.contains("#EXTM3U"),
+                   (manifest.contains("#EXT-X-STREAM-INF") || manifest.contains("#EXTINF")) {
+                    URLCache.shared.removeCachedResponse(for: URLRequest(url: self.url))
                     self.isProcessing = false
                     self.asset = nil
                     self.prepare()
@@ -207,6 +228,9 @@ struct FeedVideoView: View {
             }
             .onChange(of: shouldPlay) { _, v in model.setPlaying(v) }
             .onChange(of: hasAudio) { _, v in model.setMuted(!v) }
+            .onReceive(NotificationCenter.default.publisher(for: .recheckProcessingVideos)) { _ in
+                model.recheckIfProcessing()
+            }
             .fullScreenCover(isPresented: $showFullScreen, onDismiss: {
                 manager.setFullScreen(nil)
                 model.resumeAfterFullScreen()      // pause only lives inside full screen

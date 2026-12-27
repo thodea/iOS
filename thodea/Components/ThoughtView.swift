@@ -13,6 +13,7 @@ import Kingfisher
 struct ThoughtView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     private static let linkDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+    private static let mentionRegex = try? NSRegularExpression(pattern: "(?:^|\\s)@([a-zA-Z0-9]+)")
 
     
     let thought: Thought
@@ -31,6 +32,7 @@ struct ThoughtView: View {
     @State private var isLinkCopied = false
     @State private var copyFeedbackID = UUID()
     @State private var showDeleteConfirmation = false
+    @State private var selectedMentionUsername: String? = nil
 
     init(
         thought: Thought,
@@ -55,45 +57,63 @@ struct ThoughtView: View {
        }
     }
     
-    // Function to highlight URLs in text
+    // Function to highlight URLs and verified @mentions in text
     func highlightText(_ text: String) -> AttributedString {
         var attributedString = AttributedString(text)
         let urls = findURLs(in: text)
-        //print(urls)
         for url in urls {
             if let range = attributedString.range(of: url) {
                 attributedString[range].foregroundColor = .blue
-                //attributedString[range].underlineStyle = .single
-                // Make the URL tappable using `.link`
-                if let url = URL(string: url) {
-                    attributedString[range].link = url
-                    //attributedString[range].link = url
+                if let parsedURL = URL(string: url) {
+                    attributedString[range].link = parsedURL
                 }
-                //print( attributedString[range])
-                //print(attributedString[range])
             }
         }
-        //print(attributedString)
+
+        if !thought.mentions.isEmpty, let regex = Self.mentionRegex {
+            let mentionSet = Set(thought.mentions.map { $0.lowercased() })
+            let fullRange = NSRange(text.startIndex..<text.endIndex, in: text)
+
+            for match in regex.matches(in: text, options: [], range: fullRange) {
+                let nameRange = match.range(at: 1)
+                guard nameRange.location != NSNotFound,
+                      let swiftNameRange = Range(nameRange, in: text) else { continue }
+
+                let username = String(text[swiftNameRange])
+                guard mentionSet.contains(username.lowercased()) else { continue }
+
+                // Include the '@' character immediately before the username
+                let atRange = NSRange(location: nameRange.location - 1, length: nameRange.length + 1)
+                guard let swiftAtRange = Range(atRange, in: text),
+                      let attrStart = AttributedString.Index(swiftAtRange.lowerBound, within: attributedString),
+                      let attrEnd = AttributedString.Index(swiftAtRange.upperBound, within: attributedString) else { continue }
+
+                let attrRange = attrStart..<attrEnd
+                attributedString[attrRange].foregroundColor = .blue
+                if let encoded = username.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+                   let profileURL = URL(string: "thodea://profile/\(encoded)") {
+                    attributedString[attrRange].link = profileURL
+                }
+            }
+        }
+
         return attributedString
     }
     
-    var timeAgo: String {
-         if let createdAt = thought.createdAt {
-             let timeElapsed = Int(Date().timeIntervalSince(createdAt))
-             if timeElapsed < 60 {
-                 return "\(timeElapsed) seconds ago"
-             } else if timeElapsed < 3600 {
-                 let minutes = timeElapsed / 60
-                 return "\(minutes) minutes ago"
-             } else if timeElapsed < 86400 {
-                 let hours = timeElapsed / 3600
-                 return "\(hours) hours ago"
-             } else {
-                 let days = timeElapsed / 86400
-                 return "\(days) days ago"
-             }
-         }
-         return "Unknown time"
+    private func formatRelativeTime(from createdAt: Date, at now: Date) -> String {
+        let seconds = max(0, Int(now.timeIntervalSince(createdAt)))
+        if seconds < 60 {
+            return seconds == 1 ? "1 second ago" : "\(seconds) seconds ago"
+        } else if seconds < 3600 {
+            let minutes = seconds / 60
+            return minutes == 1 ? "1 minute ago" : "\(minutes) minutes ago"
+        } else if seconds < 86400 {
+            let hours = seconds / 3600
+            return hours == 1 ? "1 hour ago" : "\(hours) hours ago"
+        } else {
+            let days = seconds / 86400
+            return days == 1 ? "1 day ago" : "\(days) days ago"
+        }
     }
     
     private var imageRatio: CGFloat {
@@ -196,15 +216,22 @@ struct ThoughtView: View {
                     .truncationMode(.tail)
                     .fixedSize(horizontal: false, vertical: true)
                     .environment(\.openURL, OpenURLAction { url in
-                        // Custom action before opening URL
-                        //print("Navigating to \(url)")
-                        //print(url)
-                        handleLinkClick() // <-- ADD THIS
+                        if url.scheme == "thodea", url.host == "profile" {
+                            let targetUser = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                            if !targetUser.isEmpty {
+                                selectedMentionUsername = targetUser
+                            }
+                            return .handled
+                        }
+
+                        handleLinkClick()
                         self.urlToOpen = url
                         self.showSafariView = true
                         return .handled
-                        //return .systemAction // Opens in system browser
                     })
+                    .navigationDestination(item: $selectedMentionUsername) { mentionedUser in
+                        ProfileUserView(username: mentionedUser)
+                    }
                     .sheet(isPresented: $showSafariView) {
                         VStack(spacing: 0) {
                             ZStack {
@@ -376,9 +403,11 @@ struct ThoughtView: View {
                             .font(.system(size: 11))
                             .foregroundColor(.gray)
                     }
-                    if thought.createdAt != nil {
-                        Text("\(timeAgo)")
-                            .italic()
+                    if let createdAt = thought.createdAt {
+                        TimelineView(RelativeTimeSchedule(createdAt: createdAt)) { context in
+                            Text(formatRelativeTime(from: createdAt, at: context.date))
+                                .italic()
+                        }
                     }
                 }
             }
@@ -538,5 +567,44 @@ struct ThoughtView: View {
             }
         }
     }
-    
+    private struct RelativeTimeSchedule: TimelineSchedule {
+        let createdAt: Date
+
+        func entries(from startDate: Date, mode: TimelineScheduleMode) -> Entries {
+            Entries(createdAt: createdAt, startDate: startDate)
+        }
+
+        struct Entries: Sequence, IteratorProtocol {
+            let createdAt: Date
+            var current: Date
+
+            init(createdAt: Date, startDate: Date) {
+                self.createdAt = createdAt
+                self.current = startDate
+            }
+
+            mutating func next() -> Date? {
+                let entry = current
+                let elapsed = Swift.max(0, entry.timeIntervalSince(createdAt))
+                let step: TimeInterval
+                if elapsed < 60 {
+                    step = 1
+                } else if elapsed < 3600 {
+                    step = 60
+                } else if elapsed < 86400 {
+                    step = 3600
+                } else {
+                    step = 86400
+                }
+
+                let nextIndex = floor(elapsed / step) + 1
+                var nextDate = createdAt.addingTimeInterval(nextIndex * step)
+                if nextDate <= entry {
+                    nextDate = entry.addingTimeInterval(1)
+                }
+                current = nextDate
+                return entry
+            }
+        }
+    }
 }

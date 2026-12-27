@@ -634,6 +634,7 @@ struct ProfileBasicView: View {
             }
             .onAppear {
                 isTopProfileScreen = true
+                NotificationCenter.default.post(name: .recheckProcessingVideos, object: nil)
                 // Matches your Next.js useEffect mounting lifecycle conditions
                 if isCurrentUser && !isNavigated {
                     viewModel.listenToCurrentUser()
