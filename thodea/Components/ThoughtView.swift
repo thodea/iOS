@@ -291,14 +291,14 @@ struct ThoughtView: View {
             
             if !thought.assetUrl.isEmpty, let assetURL = URL(string: thought.assetUrl) {
                 if thought.assetType.contains("video") {
-                    
                     // Reuses the exact video component from ContentMessageView
                     FeedVideoView(
-                        url: assetURL,
-                        posterUrl: thought.posterUrl.isEmpty ? nil : URL(string: thought.posterUrl),
-                        aspect: thought.assetAspect
-                    )
-                    .padding(.top, 4)
+                       url: assetURL,
+                       posterUrl: thought.posterUrl.isEmpty ? nil : URL(string: thought.posterUrl),
+                       aspect: thought.assetAspect
+                   )
+                   .padding(.horizontal, 8)
+                   .padding(.top, 4)
                     //.frame(maxWidth: .infinity, alignment: .center) // Centers the 300x350 video nicely in a feed
                     //.padding(.horizontal, 8)
                     //.padding(.top, 4)

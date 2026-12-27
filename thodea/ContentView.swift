@@ -26,18 +26,22 @@ struct ContentView: View {
                                         FeedView()
                                             .opacity(selectedNavItem == "feed" || selectedNavItem == "login" ? 1 : 0)
                                             .allowsHitTesting(selectedNavItem == "feed" || selectedNavItem == "login")
+                                            .environment(\.isTabVisible, selectedNavItem == "feed" || selectedNavItem == "login")
 
                                         PostView(selectedNavItem: $selectedNavItem)
                                             .opacity(selectedNavItem == "post" ? 1 : 0)
                                             .allowsHitTesting(selectedNavItem == "post")
+                                            .environment(\.isTabVisible, selectedNavItem == "post")
 
                                         SearchView()
                                             .opacity(selectedNavItem == "search" ? 1 : 0)
                                             .allowsHitTesting(selectedNavItem == "search")
+                                            .environment(\.isTabVisible, selectedNavItem == "search")
 
                                         ProfileView()
                                             .opacity(selectedNavItem == "profile" ? 1 : 0)
                                             .allowsHitTesting(selectedNavItem == "profile")
+                                            .environment(\.isTabVisible, selectedNavItem == "profile")
                                     }
                                 }
                             }

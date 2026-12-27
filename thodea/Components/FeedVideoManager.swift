@@ -5,7 +5,7 @@ import UIKit
 final class FeedVideoManager: ObservableObject {
     static let shared = FeedVideoManager()   // singleton: no EnvironmentObject injection needed in every parent
 
-    @Published private(set) var soundEnabled = false { didSet { updateAudioSession() } }
+    @Published private(set) var soundEnabled = true { didSet { updateAudioSession() } }
     @Published private(set) var playingIDs: Set<String> = []   // ≥50% visible
     @Published private(set) var audioVideoID: String?          // the one allowed to make noise
 

@@ -306,3 +306,14 @@ extension Notification.Name {
     static let openProfileChats = Notification.Name("openProfileChats")
     static let recheckProcessingVideos = Notification.Name("recheckProcessingVideos")
 }
+
+private struct IsTabVisibleKey: EnvironmentKey {
+    static let defaultValue: Bool = true
+}
+
+extension EnvironmentValues {
+    var isTabVisible: Bool {
+        get { self[IsTabVisibleKey.self] }
+        set { self[IsTabVisibleKey.self] = newValue }
+    }
+}
