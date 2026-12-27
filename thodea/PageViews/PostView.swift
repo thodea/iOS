@@ -465,6 +465,36 @@ struct PostView: View {
         let selectedVideoDims = videoDimensions
         let hasMedia = selectedImage != nil || selectedVideoURL != nil
 
+        // Silent background upload for image / video posts
+        if hasMedia {
+            postIsUploading = true
+            Task {
+                do {
+                    try await BackgroundPostUploadManager.shared.enqueueMediaPost(
+                        username: username,
+                        email: email,
+                        message: postMessage,
+                        image: selectedImage,
+                        videoURL: selectedVideoURL,
+                        videoDimensions: selectedVideoDims
+                    )
+                    await MainActor.run {
+                        postIsUploading = false
+                        resetComposer()
+                        selectedNavItem = "feed"
+                        NotificationCenter.default.post(name: .scrollFeedToTop, object: nil)
+                    }
+                } catch {
+                    await MainActor.run {
+                        postIsUploading = false
+                        postErrorMessage = error.localizedDescription
+                    }
+                }
+            }
+            return
+        }
+
+        // Fast inline path for text-only posts
         postIsUploading = true
         if hasMedia {
             viewModel.isUploading = true

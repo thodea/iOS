@@ -19,6 +19,7 @@ final class FeedVideoModel: ObservableObject {
     private var asset: AVURLAsset?
     private var bag = Set<AnyCancellable>()
     private var pollTask: Task<Void, Never>?
+    private var bufferingTask: Task<Void, Never>?
     private var wantsPlay = false
     private var muted = false
 
@@ -29,6 +30,7 @@ final class FeedVideoModel: ObservableObject {
 
     deinit {
         pollTask?.cancel()
+        bufferingTask?.cancel()
         bag.removeAll()
         player?.pause()
         player = nil
@@ -111,9 +113,10 @@ final class FeedVideoModel: ObservableObject {
     private func buildPlayer() {
         guard !isProcessing else { return }
         bag.removeAll()
+        bufferingTask?.cancel()
 
         let item = AVPlayerItem(asset: asset ?? makeAsset())
-        item.preferredForwardBufferDuration = 5
+        item.preferredForwardBufferDuration = 2.0 // Let AVPlayer retain segments in buffer for repeat playback
 
         let p = AVPlayer(playerItem: item)
         p.automaticallyWaitsToMinimizeStalling = true
@@ -123,9 +126,15 @@ final class FeedVideoModel: ObservableObject {
 
         NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime, object: item)
             .sink { [weak self, weak p] _ in
-                p?.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
-                if self?.wantsPlay == true && self?.userPaused == false {
-                    p?.play()
+                guard let self, let p else { return }
+                p.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { finished in
+                    guard finished else { return }
+                    Task { @MainActor [weak self, weak p] in
+                        guard let self, let p else { return }
+                        if self.wantsPlay && !self.userPaused {
+                            p.play()
+                        }
+                    }
                 }
             }.store(in: &bag)
 
@@ -135,7 +144,11 @@ final class FeedVideoModel: ObservableObject {
                 if status == .failed {
                     self.enterProcessing()
                 } else if status == .readyToPlay {
-                    self.applyPlayback()
+                    if self.wantsPlay && !self.userPaused {
+                        self.applyPlayback()
+                    } else if !self.userPaused {
+                        self.player?.preroll(atRate: 1.0)
+                    }
                 }
             }.store(in: &bag)
 
@@ -146,8 +159,17 @@ final class FeedVideoModel: ObservableObject {
         p.publisher(for: \.timeControlStatus).receive(on: DispatchQueue.main)
             .sink { [weak self] status in
                 guard let self else { return }
-                self.isBuffering = (status == .waitingToPlayAtSpecifiedRate)
-                if status == .playing { self.hasStartedPlaying = true }
+                self.bufferingTask?.cancel()
+                if status == .waitingToPlayAtSpecifiedRate {
+                    self.bufferingTask = Task { @MainActor [weak self] in
+                        try? await Task.sleep(nanoseconds: 500_000_000)
+                        guard let self, !Task.isCancelled else { return }
+                        self.isBuffering = true
+                    }
+                } else {
+                    self.isBuffering = false
+                    if status == .playing { self.hasStartedPlaying = true }
+                }
             }.store(in: &bag)
     }
 

@@ -19,7 +19,7 @@ final class FeedVideoManager: ObservableObject {
         let screen = UIScreen.main.bounds        // warning-only on newer SDKs; fine on iPhone
         let shown = frame.intersection(screen)
         let fraction = (shown.isNull || frame.height <= 0) ? 0 : shown.height / frame.height
-        visible[id] = fraction >= 0.5 ? abs(frame.midY - screen.midY) : nil
+        visible[id] = fraction >= 0.35 ? abs(frame.midY - screen.midY) : nil
         recompute()
     }
 

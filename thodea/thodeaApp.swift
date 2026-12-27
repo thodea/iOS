@@ -24,8 +24,19 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             }
         }
         FirebaseApp.configure()
-            
+        _ = BackgroundPostUploadManager.shared
+
         return true
+    }
+
+    func application(
+        _ application: UIApplication,
+        handleEventsForBackgroundURLSession identifier: String,
+        completionHandler: @escaping () -> Void
+    ) {
+        if identifier == BackgroundPostUploadManager.sessionIdentifier {
+            BackgroundPostUploadManager.shared.backgroundSessionCompletionHandler = completionHandler
+        }
     }
 }
 

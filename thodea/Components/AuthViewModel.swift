@@ -35,11 +35,25 @@ class AuthViewModel: ObservableObject {
     @Published var globalPreviewImage: URL? = nil
     
     private var userListener: ListenerRegistration?
+    private var thoughtCreatedObserver: NSObjectProtocol?
     private let db = Firestore.firestore()
     
     init() {
         checkFirstRun()
         self.userSession = Auth.auth().currentUser
+        thoughtCreatedObserver = NotificationCenter.default.addObserver(
+            forName: .thoughtCreated,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            let shouldIncrement = notification.userInfo?["incrementThoughtsCount"] as? Bool ?? false
+            let createdBy = notification.userInfo?["username"] as? String
+            Task { @MainActor [weak self] in
+                guard let self, shouldIncrement,
+                      let createdBy, self.currentUser?.username == createdBy else { return }
+                self.currentUser?.thoughts = (self.currentUser?.thoughts ?? 0) + 1
+            }
+        }
         // Check if userExistsInFirestore has been defined (is not nil)
         if self.userExistsInFirestore != nil {
             // If it's defined (i.e., a value has been set previously)
@@ -53,6 +67,13 @@ class AuthViewModel: ObservableObject {
             Task {
                 await loadUserSession()
             }
+        }
+    }
+    
+    deinit {
+        removeUserListener()
+        if let thoughtCreatedObserver {
+            NotificationCenter.default.removeObserver(thoughtCreatedObserver)
         }
     }
     
@@ -422,10 +443,6 @@ class AuthViewModel: ObservableObject {
         }
     }
     
-    deinit {
-        removeUserListener()
-    }
-
     @MainActor // 👈 1. Ensures all state updates are 100% thread-safe
     func deleteAccount() async {
         

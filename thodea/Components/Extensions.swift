@@ -305,6 +305,7 @@ extension Notification.Name {
     static let focusPostInput = Notification.Name("focusPostInput")
     static let openProfileChats = Notification.Name("openProfileChats")
     static let recheckProcessingVideos = Notification.Name("recheckProcessingVideos")
+    static let scrollFeedToTop = Notification.Name("scrollFeedToTop")
 }
 
 private struct IsTabVisibleKey: EnvironmentKey {
