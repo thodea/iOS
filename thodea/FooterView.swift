@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct Footer: View {
+    @EnvironmentObject var authViewModel: AuthViewModel
     @Binding var selectedNavItem: String
     
     var body: some View {
@@ -57,6 +58,7 @@ struct Footer: View {
             }
             Spacer()
             // Profile button
+            let hasUnreadChat = authViewModel.currentUser?.newChat == true
             Button(action: {
                 if selectedNavItem == "profile" {
                     NotificationCenter.default.post(name: .openProfileChats, object: nil)
@@ -65,16 +67,19 @@ struct Footer: View {
                 }
             }) {
                 HStack {
-                    ProfileIcon(selected: selectedNavItem == "profile")
-                        .frame(width: 55, height: 55) // Make sure the icon is small enough
+                    ProfileIcon(
+                        selected: selectedNavItem == "profile",
+                        hasUnreadChat: hasUnreadChat
+                    )
+                        .frame(width: 55, height: 55)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 2)
                 }
                 .background(
-                    selectedNavItem == "profile" ? Color.blue.opacity(0.2) : Color.clear
+                    (selectedNavItem == "profile" ? Color.blue.opacity(0.2) : Color.clear)
+                        .opacity(0.5)
                 )
                 .clipShape(Capsule())
-                .opacity(0.5) // Optional to mimic `opacity-50`
             }
         }
         .frame(maxWidth: .infinity)
@@ -154,14 +159,32 @@ struct SearchIcon: View {
 
 struct ProfileIcon: View {
     var selected: Bool
-    
+    var hasUnreadChat: Bool = false
+
     var body: some View {
         ZStack {
-            // Vertical Line with rounded corners
             RoundedRectangle(cornerRadius: 8)
-                .frame(width: 4, height: 40) // Adjust height as needed
+                .fill(
+                    hasUnreadChat
+                    ? AnyShapeStyle(
+                        LinearGradient(
+                            colors: [
+                                Color(red: 251 / 255, green: 191 / 255, blue: 36 / 255), // amber-400
+                                Color(red: 217 / 255, green: 119 / 255, blue: 6 / 255)   // amber-600
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    : AnyShapeStyle(Color.gray.opacity(0.25))
+                )
+                .frame(width: 4, height: 40)
                 .position(x: 28, y: 27)
-                .foregroundColor(.gray.opacity(0.5))
+                .opacity(hasUnreadChat ? 0.85 : 1.0)
+                .shadow(
+                    color: hasUnreadChat ? Color(red: 245 / 255, green: 158 / 255, blue: 11 / 255).opacity(0.45) : .clear,
+                    radius: 4
+                )
         }
     }
 }
