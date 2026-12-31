@@ -26,6 +26,7 @@ struct SettingsView: View {
     @State private var userCount: Int = 0 // Track selected tab
     @State private var showSafariView = false
     @State private var selectedURL: URL?
+    @State private var activeLegalDoc: LegalDocument?
     @State private var isDeleting: Bool = false
     
     // Enum to define the possible actions requiring confirmation
@@ -105,6 +106,13 @@ struct SettingsView: View {
                             .fontWeight(.bold)
                             .shadow(color: Color.black.opacity(1), radius: 4, x: 0, y: 1)
                     }
+                    .sheet(isPresented: $showSafariView) {
+                        if let url = selectedURL {
+                            FullScreenModalView(url: url)
+                        } else {
+                            Text("Invalid URL")
+                        }
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 8)
@@ -114,37 +122,22 @@ struct SettingsView: View {
 
                 // Terms of Service and Privacy Policy Links
                 HStack(spacing: 16) {
-
-                   Text("Terms")
+                    Text("Terms")
                         .onTapGesture {
-                            selectedURL = URL(string: "https://thodea.com/policy/terms")
-                            showSafariView = true
+                            activeLegalDoc = .terms
                         }
-                        .sheet(isPresented: $showSafariView) {
-                                    if let url = selectedURL {
-                                        FullScreenModalView(url: url)
-                                    } else {
-                                        Text("Invalid URL")
-                                    }
-                                } 
-                       .foregroundColor(.blue)
-                                        
-                    Text("Privacy")
-                        .onTapGesture {
-                            selectedURL = URL(string: "https://thodea.com/policy/privacy")
-                            showSafariView = true
-                        }
-                        .sheet(isPresented: $showSafariView) {
-                                    if let url = selectedURL {
-                                        FullScreenModalView(url: url)
-                                    } else {
-                                        Text("Invalid URL")
-                                    }
-                                }
                         .foregroundColor(.blue)
 
+                    Text("Privacy")
+                        .onTapGesture {
+                            activeLegalDoc = .privacy
+                        }
+                        .foregroundColor(.blue)
                 }
-                
+                .sheet(item: $activeLegalDoc) { doc in
+                    LegalDocumentView(document: doc)
+                        .presentationDragIndicator(.visible)
+                }
                 .font(.system(size: 20))
                 .frame(maxWidth: .infinity, alignment: .center)
                 //.border(.green, width: 2)

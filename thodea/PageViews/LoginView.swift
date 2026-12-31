@@ -16,6 +16,7 @@ struct LoginView: View {
     @State private var emailCopy: String = ""
     @State private var emailSent: Bool = false
     @State private var webURLToPresent: URL? // Use an Optional URL
+    @State private var activeLegalDoc: LegalDocument?
     @State private var isError: Bool = false
     @State private var errorMessage: String = ""
     @State private var isSigningIn: Bool
@@ -34,16 +35,47 @@ struct LoginView: View {
                     VStack(spacing: 12) {
                         if !emailSent {
                             VStack {
+                                HStack(spacing: 8) {
+                                    Text("Log In")
+                                        .foregroundStyle(
+                                            LinearGradient(
+                                                colors: [
+                                                    Color(red: 96/255, green: 165/255, blue: 250/255),
+                                                    Color(red: 34/255, green: 211/255, blue: 238/255)
+                                                ],
+                                                startPoint: .leading,
+                                                endPoint: .trailing
+                                            )
+                                        )
+                                    Text("/")
+                                        .fontWeight(.light)
+                                        .foregroundStyle(Color(red: 37/255, green: 99/255, blue: 235/255))
+                                    Text("Sign Up")
+                                        .foregroundStyle(
+                                            LinearGradient(
+                                                colors: [
+                                                    Color(red: 192/255, green: 132/255, blue: 252/255),
+                                                    Color(red: 244/255, green: 114/255, blue: 182/255)
+                                                ],
+                                                startPoint: .leading,
+                                                endPoint: .trailing
+                                            )
+                                        )
+                                }
+                                .font(.title2)
+                                .padding(.top, 12)
+                                .padding(.bottom, 8)
+                                
                                 HStack(spacing: 20) {
-                                    SocialLoginButton(imageName: "google") {
-                                        signIn(provider: "google")
-                                    }
-                                    Spacer()
-                                    SocialLoginButton(imageName: "microsoft") {
+                                    SocialLoginButton(imageName: "microsoft", iconScale: 0.85) {
                                         signIn(provider: "microsoft")
                                     }
                                     Spacer()
-                                    SocialLoginButton(imageName: "yahoo") {
+                                    SocialLoginButton(imageName: "google", iconScale: 1.2) {
+                                        signIn(provider: "google")
+                                    }
+                                    Spacer()
+                                    SocialLoginButton(imageName: "yahoo", iconScale: 0.9) {
                                         signIn(provider: "yahoo")
                                     }
                                 }.frame(maxWidth: .infinity, minHeight: 75)
@@ -108,7 +140,7 @@ struct LoginView: View {
                                 Button(action: {
                                     userLogIn()
                                 }) {
-                                    Text("Enter")
+                                    Text("Continue with Email")
                                         .font(.title2)
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 4)
@@ -127,32 +159,86 @@ struct LoginView: View {
                                 
                             )
                             .shadow(color: Color.black.opacity(1), radius: 4, x: 1, y: 2)
+                        
                             
                             Text("By entering you agree to")
-                                .font(.system(size: 18))
-                                .foregroundColor(.gray)
-                                .padding(.top, 8)
-                            
-                            HStack {
-                                Text("Terms of Use")
-                                    .onTapGesture {
-                                        // **KEY CHANGE**: Set the URL and the sheet will automatically appear
-                                        webURLToPresent = URL(string: "https://thodea.com/policy/terms")
-                                    }
-                                    .foregroundColor(.blue)
-                                
-                                Text("and").foregroundColor(.gray)
                                     .font(.system(size: 18))
+                                    .foregroundColor(.gray)
+                                    .padding(.top, 8)
                                 
-                                Text("Privacy Policy")
-                                    .onTapGesture {
-                                        // **KEY CHANGE**: Set the URL and the sheet will automatically appear
-                                        webURLToPresent = URL(string: "https://thodea.com/policy/privacy")
-                                    }
-                                    .foregroundColor(.blue)
-                            }
-                        } else {
-                            VStack(spacing: 10) {
+                                HStack {
+                                    Text("Terms of Use")
+                                        .onTapGesture {
+                                            activeLegalDoc = .terms
+                                        }
+                                        .foregroundColor(.blue)
+                                    
+                                    Text("and").foregroundColor(.gray)
+                                        .font(.system(size: 18))
+                                    
+                                    Text("Privacy Policy")
+                                        .onTapGesture {
+                                            activeLegalDoc = .privacy
+                                        }
+                                        .foregroundColor(.blue)
+                                }
+                                .sheet(item: $activeLegalDoc) { doc in
+                                    LegalDocumentView(document: doc)
+                                        .presentationDragIndicator(.visible)
+                                }
+                                
+                                Button {
+                                    webURLToPresent = URL(string: "https://thodea.com/preview")
+                                } label: {
+                                    Text("Browse feed")
+                                        .font(.title2)
+                                        .foregroundStyle(Color(red: 209/255, green: 213/255, blue: 219/255))
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(
+                                            LinearGradient(
+                                                colors: [
+                                                    Color(red: 30/255, green: 64/255, blue: 175/255),
+                                                    Color(red: 55/255, green: 48/255, blue: 163/255)
+                                                ],
+                                                startPoint: .leading,
+                                                endPoint: .trailing
+                                            )
+                                        )
+                                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                                        .shadow(color: .black, radius: 4, x: 1, y: 2)
+                                }
+                                .padding(.top, 8)
+                                
+                                Button {
+                                    webURLToPresent = URL(string: "https://thodea.com/about")
+                                } label: {
+                                    Text("About")
+                                        .font(.title2)
+                                        .foregroundStyle(Color(red: 209/255, green: 213/255, blue: 219/255))
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 5)
+                                        .background(Color(red: 17/255, green: 24/255, blue: 39/255))
+                                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 6)
+                                                .strokeBorder(
+                                                    LinearGradient(
+                                                        colors: [
+                                                            Color(red: 71/255, green: 85/255, blue: 105/255),
+                                                            Color(red: 30/255, green: 58/255, blue: 138/255)
+                                                        ],
+                                                        startPoint: .leading,
+                                                        endPoint: .trailing
+                                                    ),
+                                                    lineWidth: 2
+                                                )
+                                        )
+                                        .shadow(color: .black, radius: 4, x: 1, y: 2)
+                                }
+                                .padding(.top, 4)
+                            } else {
+                                VStack(spacing: 10) {
                                 Image(systemName: "checkmark.circle.fill")
                                     .resizable()
                                     .frame(width: 40, height: 40)
@@ -249,6 +335,7 @@ struct LoginView: View {
 
 struct SocialLoginButton: View {
     let imageName: String
+    var iconScale: CGFloat = 1.0
     let action: () -> Void
     
     var body: some View {
@@ -257,6 +344,7 @@ struct SocialLoginButton: View {
                 .resizable()
                 .scaledToFit()
                 .frame(width: 40, height: 40) // Standard touch target size
+                .scaleEffect(iconScale)
         }
     }
 }
