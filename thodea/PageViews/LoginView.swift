@@ -238,17 +238,160 @@ struct LoginView: View {
                                 }
                                 .padding(.top, 4)
                             } else {
-                                VStack(spacing: 10) {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .resizable()
-                                    .frame(width: 40, height: 40)
-                                    .foregroundColor(.green)
-                                Text("Check email to log in")
-                                    .font(.title2).foregroundColor(.white.opacity(0.85))
-                                    .padding(.top, 12)
+                                VStack(spacing: 16) {
+                                    HStack(spacing: 10) {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .font(.system(size: 26))
+                                            .foregroundStyle(.green)
+                                        Text("Check email to log in")
+                                            .font(.title2.weight(.semibold))
+                                            .foregroundStyle(.white.opacity(0.9))
+                                    }
+
+                                    VStack(spacing: 14) {
+                                        // Status Notice
+                                        (
+                                            Text("Sign-in link sent to ")
+                                                .foregroundColor(Color(red: 209/255, green: 213/255, blue: 219/255))
+                                            + Text(emailCopy.isEmpty ? "your email" : emailCopy)
+                                                .fontWeight(.semibold)
+                                                .foregroundColor(Color(red: 96/255, green: 165/255, blue: 250/255))
+                                        )
+                                        .font(.subheadline)
+                                        .multilineTextAlignment(.center)
+                                        .frame(maxWidth: .infinity)
+
+                                        // Email Metadata Card
+                                        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+                                            GridRow {
+                                                Text("From:")
+                                                    .foregroundStyle(.gray)
+                                                Text(verbatim: "thodea.com <thodea.team@gmail.com>")
+                                                    .fontWeight(.semibold)
+                                                    .foregroundStyle(.white.opacity(0.9))
+                                            }
+                                            GridRow {
+                                                Text("Subject:")
+                                                    .foregroundStyle(.gray)
+                                                Text("Welcome to thodea.com!")
+                                                    .fontWeight(.semibold)
+                                                    .foregroundStyle(Color(red: 34/255, green: 211/255, blue: 238/255))
+                                            }
+                                        }
+                                        .font(.system(.caption, design: .monospaced))
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(12)
+                                        .background(Color(red: 31/255, green: 41/255, blue: 55/255).opacity(0.8))
+                                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 6)
+                                                .stroke(Color.gray.opacity(0.35), lineWidth: 1)
+                                        )
+
+                                        // Delay & Spam Warning Callout
+                                        HStack(alignment: .top, spacing: 10) {
+                                            Image(systemName: "exclamationmark.triangle.fill")
+                                                .font(.subheadline)
+                                                .foregroundStyle(Color(red: 251/255, green: 191/255, blue: 36/255))
+                                                .padding(.top, 2)
+
+                                            VStack(alignment: .leading, spacing: 4) {
+                                                Text("Check your Spam or Junk folder")
+                                                    .font(.subheadline.weight(.semibold))
+                                                    .foregroundStyle(Color(red: 252/255, green: 211/255, blue: 77/255))
+
+                                                Text("Delivery can take **1–3 minutes**. Because this is an automated magic link, it may land in your **Spam** or **Promotions** folder. Once found, open the email and click the **Log In** button to continue.")
+                                                    .font(.footnote)
+                                                    .foregroundStyle(Color(red: 209/255, green: 213/255, blue: 219/255))
+                                                    .lineSpacing(2)
+                                            }
+                                        }
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(12)
+                                        .background(Color(red: 245/255, green: 158/255, blue: 11/255).opacity(0.1))
+                                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 6)
+                                                .stroke(Color(red: 245/255, green: 158/255, blue: 11/255).opacity(0.35), lineWidth: 1)
+                                        )
+
+                                        Divider()
+                                            .overlay(Color.gray.opacity(0.3))
+                                            .padding(.top, 2)
+
+                                        VStack(spacing: 10) {
+                                            Text("While you wait for your link:")
+                                                .font(.caption.weight(.medium))
+                                                .foregroundStyle(.gray)
+
+                                            HStack(spacing: 12) {
+                                                Button {
+                                                    webURLToPresent = URL(string: "https://thodea.com/preview")
+                                                } label: {
+                                                    Text("Browse feed")
+                                                        .font(.subheadline.weight(.semibold))
+                                                        .foregroundStyle(.white)
+                                                        .frame(maxWidth: .infinity)
+                                                        .padding(.vertical, 9)
+                                                        .background(
+                                                            LinearGradient(
+                                                                colors: [
+                                                                    Color(red: 37/255, green: 99/255, blue: 235/255),
+                                                                    Color(red: 79/255, green: 70/255, blue: 229/255)
+                                                                ],
+                                                                startPoint: .leading,
+                                                                endPoint: .trailing
+                                                            )
+                                                        )
+                                                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                                                        .shadow(color: Color.blue.opacity(0.25), radius: 4, x: 0, y: 2)
+                                                }
+
+                                                Button {
+                                                    webURLToPresent = URL(string: "https://thodea.com/about")
+                                                } label: {
+                                                    Text("About")
+                                                        .font(.subheadline.weight(.semibold))
+                                                        .foregroundStyle(Color(red: 209/255, green: 213/255, blue: 219/255))
+                                                        .frame(maxWidth: .infinity)
+                                                        .padding(.vertical, 9)
+                                                        .background(Color.clear)
+                                                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                                                        .overlay(
+                                                            RoundedRectangle(cornerRadius: 6)
+                                                                .stroke(Color.gray.opacity(0.4), lineWidth: 1)
+                                                        )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    .padding(16)
+                                    .background(Color(red: 17/255, green: 24/255, blue: 39/255))
+                                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 10)
+                                            .stroke(Color.gray.opacity(0.35), lineWidth: 1)
+                                    )
+                                    .shadow(color: .black.opacity(0.7), radius: 6, x: 0, y: 3)
+
+                                    Button {
+                                        withAnimation(.easeInOut(duration: 0.2)) {
+                                            email = emailCopy
+                                            emailSent = false
+                                        }
+                                    } label: {
+                                        HStack(spacing: 6) {
+                                            Image(systemName: "chevron.left")
+                                                .font(.subheadline.weight(.semibold))
+                                            Text("Back to log in")
+                                                .font(.subheadline.weight(.medium))
+                                        }
+                                        .foregroundStyle(Color(red: 96/255, green: 165/255, blue: 250/255))
+                                        .padding(.top, 4)
+                                    }
+                                }
                             }
                         }
-                    }
                     .padding()
                 }
                 .sheet(item: $webURLToPresent) { url in
@@ -300,7 +443,10 @@ struct LoginView: View {
         
         // 2. Use the lowercaseEmail for evaluation
         if emailPredicate.evaluate(with: lowercaseEmail) {
-            emailSent = true
+            emailCopy = lowercaseEmail
+            withAnimation(.easeInOut(duration: 0.2)) {
+                emailSent = true
+            }
             isError = false
             
             // Use the lowercaseEmail for the actual API call/email sending
